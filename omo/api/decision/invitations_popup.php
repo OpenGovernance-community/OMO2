@@ -5,7 +5,6 @@ require_once __DIR__ . '/modules/common.php';
 
 use dbObject\ArrayUserOrganization;
 use dbObject\DbObject;
-use dbObject\DecisionInvitation;
 use dbObject\DecisionProcess;
 use dbObject\Holon;
 use dbObject\Organization;
@@ -99,11 +98,11 @@ function omoDecisionInvitationsPopupSourceLang()
             'context' => 'Section title for invited external email addresses.',
         ],
         'decisions.invitations_popup.guests_placeholder' => [
-            'text' => 'prenom.nom@exemple.ch',
+            'text' => 'Nom Prénom <prenom.nom@exemple.ch>',
             'context' => 'Placeholder used in the external guest emails textarea.',
         ],
         'decisions.invitations_popup.guests_hint' => [
-            'text' => 'Une adresse par ligne. Les invitations seront envoyées plus tard.',
+            'text' => 'Une adresse par ligne, seule ou au format « Nom Prénom <adresse@exemple.ch> ». Les invitations seront envoyées plus tard.',
             'context' => 'Hint shown below the external guest emails textarea.',
         ],
         'decisions.invitations_popup.public_title' => [
@@ -158,27 +157,6 @@ function omoDecisionInvitationsPopupT($key, array $variables = [])
     global $lang, $sourceLang;
 
     return t($key, $variables, $lang, $sourceLang);
-}
-
-function omoDecisionInvitationsPopupParseEmails($value)
-{
-    $rawItems = is_array($value)
-        ? $value
-        : preg_split('/[\r\n,;]+/', (string)$value);
-    $rawItems = is_array($rawItems) ? $rawItems : [];
-
-    $emails = [];
-    foreach ($rawItems as $item) {
-        $email = trim(mb_strtolower((string)$item, 'UTF-8'));
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            continue;
-        }
-        if (!in_array($email, $emails, true)) {
-            $emails[] = $email;
-        }
-    }
-
-    return $emails;
 }
 
 function omoDecisionInvitationsBuildHolonTreeData(Holon $holon, Organization $organization, array $selectedHolonIds, $currentHolonId)
@@ -310,7 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isDraft) {
     $selectedUserIds = array_values(array_unique(array_filter(array_map('intval', $_POST['user_ids'] ?? []), static function ($userId) {
         return $userId > 0;
     })));
-    $selectedEmails = omoDecisionParseInvitationEmails($_POST['emails'] ?? '');
+    $selectedEmails = $_POST['emails'] ?? '';
     $allowPublicSelfRegistration = !empty($_POST['allow_public_self_registration']);
 
     $pdo = DbObject::getPdo();
@@ -375,30 +353,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isDraft) {
     ]);
 }
 
-$selectedHolonIds = $isDraft && $targetHolonId > 0 ? [$targetHolonId] : [];
-$selectedUserIds = [];
-$selectedEmails = [];
-foreach ($decision instanceof DecisionProcess ? $decision->getInvitations(true) : [] as $invitation) {
-    if (!$invitation instanceof DecisionInvitation || DecisionInvitation::normalizeStatus($invitation->get('status')) === DecisionInvitation::STATUS_REVOKED) {
-        continue;
-    }
-
-    $type = DecisionInvitation::normalizeType($invitation->get('invitation_type'));
-    if ($type === DecisionInvitation::TYPE_HOLON) {
-        $selectedHolonIds[] = (int)$invitation->get('IDholon');
-    } elseif ($type === DecisionInvitation::TYPE_USER) {
-        $selectedUserIds[] = (int)$invitation->get('IDuser');
-    } else {
-        $email = trim((string)$invitation->get('email'));
-        if ($email !== '') {
-            $selectedEmails[] = $email;
-        }
-    }
-}
-
-$selectedHolonIds = array_values(array_unique(array_filter($selectedHolonIds)));
-$selectedUserIds = array_values(array_unique(array_filter($selectedUserIds)));
-$selectedEmails = array_values(array_unique(array_filter($selectedEmails)));
+$selection = omoDecisionExtractInvitationSelections($decision);
+$selectedHolonIds = $isDraft && $targetHolonId > 0 ? [$targetHolonId] : $selection['holon_ids'];
+$selectedUserIds = $selection['user_ids'];
+$selectedEmails = $selection['emails'];
 $allowPublicSelfRegistration = $decision instanceof DecisionProcess && $decision->isPublicSelfRegistrationEnabled();
 $publicOptInState = function_exists('omoDecisionExtractPublicOptInSelections')
     ? omoDecisionExtractPublicOptInSelections($decision)
@@ -411,6 +369,14 @@ $holonTree = $rootHolon instanceof Holon
     ? omoDecisionInvitationsBuildHolonTreeData($rootHolon, $organization, $selectedHolonIds, $targetHolonId)
     : null;
 $hasHolonStructure = is_array($holonTree);
+$activeTab = $hasHolonStructure ? 'holons' : 'members';
+if ($selectedEmails) {
+    $activeTab = 'guests';
+} elseif ($selectedUserIds) {
+    $activeTab = 'members';
+} elseif (!$selectedHolonIds && $publicOptInEntries) {
+    $activeTab = 'public';
+}
 $currentContextLabel = $effectiveHolon instanceof Holon
     ? omoDecisionInvitationsPopupT('decisions.invitations_popup.context.current')
     : omoDecisionInvitationsPopupT('decisions.invitations_popup.context.organization');
@@ -440,20 +406,14 @@ $memberships->loadActiveForOrganization($organizationId);
 
     <div class="generic-tabs generic-tabs--no-lift omo-decision-invitations-popup__tabs" data-generic-tabs>
         <div class="generic-tabs__list" aria-label="<?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tabs_aria')) ?>">
-            <?php if ($hasHolonStructure): ?>
-            <button type="button" class="generic-tabs__tab is-active" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabHolons"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.holons')) ?></button>
-            <button type="button" class="generic-tabs__tab" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabMembers"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.members')) ?></button>
-            <button type="button" class="generic-tabs__tab" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabGuests"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.guests')) ?></button>
-            <button type="button" class="generic-tabs__tab" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabPublic"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.public')) ?></button>
-            <?php else: ?>
-            <button type="button" class="generic-tabs__tab is-active" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabMembers"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.members')) ?></button>
-            <button type="button" class="generic-tabs__tab" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabGuests"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.guests')) ?></button>
-            <button type="button" class="generic-tabs__tab" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTabPublic"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.public')) ?></button>
-            <?php endif; ?>
+            <?php foreach (['holons', 'members', 'guests', 'public'] as $tab): ?>
+                <?php if ($tab === 'holons' && !$hasHolonStructure) continue; ?>
+                <button type="button" class="generic-tabs__tab<?= $activeTab === $tab ? ' is-active' : '' ?>" data-generic-tab data-generic-tab-target="omoDecisionInvitationsTab<?= ucfirst($tab) ?>"><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.' . $tab)) ?></button>
+            <?php endforeach; ?>
         </div>
         <div class="generic-tabs__panels">
             <?php if ($hasHolonStructure): ?>
-            <div id="omoDecisionInvitationsTabHolons" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel>
+            <div id="omoDecisionInvitationsTabHolons" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel<?= $activeTab === 'holons' ? '' : ' hidden' ?>>
                 <strong><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.holons_title')) ?></strong>
                 <p class="omo-decision-invitations-popup__hint generic-description">
                     <?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.holons_hint')) ?>
@@ -466,7 +426,7 @@ $memberships->loadActiveForOrganization($organizationId);
             </div>
             <?php endif; ?>
 
-            <div id="omoDecisionInvitationsTabMembers" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel<?= $hasHolonStructure ? ' hidden' : '' ?>>
+            <div id="omoDecisionInvitationsTabMembers" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel<?= $activeTab === 'members' ? '' : ' hidden' ?>>
                 <strong><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.members_title')) ?></strong>
                 <div class="omo-decision-invitations-popup__member-list">
                     <?php foreach ($memberships as $membership): ?>
@@ -504,7 +464,7 @@ $memberships->loadActiveForOrganization($organizationId);
                 </p>
             </div>
 
-            <div id="omoDecisionInvitationsTabGuests" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel hidden>
+            <div id="omoDecisionInvitationsTabGuests" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel<?= $activeTab === 'guests' ? '' : ' hidden' ?>>
                 <label for="omoDecisionInvitationsEmails"><strong><?= omoApiEscape(omoDecisionInvitationsPopupT('decisions.invitations_popup.guests_title')) ?></strong></label>
                 <textarea
                     id="omoDecisionInvitationsEmails"
@@ -517,7 +477,7 @@ $memberships->loadActiveForOrganization($organizationId);
                 </p>
             </div>
 
-            <div id="omoDecisionInvitationsTabPublic" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel hidden>
+            <div id="omoDecisionInvitationsTabPublic" class="generic-tabs__panel omo-decision-invitations-popup__tab-panel" data-generic-tab-panel<?= $activeTab === 'public' ? '' : ' hidden' ?>>
                 <div class="generic-soft-panel generic-soft-panel--stack">
                     <label class="omo-decision-invitations-popup__check">
                         <input type="checkbox" name="allow_public_self_registration" value="1"<?= $allowPublicSelfRegistration ? ' checked' : '' ?>>
@@ -571,6 +531,7 @@ $memberships->loadActiveForOrganization($organizationId);
 </form>
 
 <?= commonPageScriptTags('/omo/api/decision/invitations_popup.js', [
+    'guestsLabel' => omoDecisionInvitationsPopupT('decisions.invitations_popup.tab.guests'),
     'message' => omoDecisionInvitationsPopupT('decisions.invitations_popup.js_error'),
     'decisionsInvitationsPopupUpdated' => omoDecisionInvitationsPopupT('decisions.invitations_popup.updated'),
     'decisionsInvitationsPopupDrawerTitle' => omoDecisionInvitationsPopupT('decisions.invitations_popup.drawer_title'),

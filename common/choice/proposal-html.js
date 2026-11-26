@@ -169,6 +169,103 @@
         return String(temporary.textContent || temporary.innerText || '').replace(/\s+/g, ' ').trim();
     }
 
+    function hasDecisionProposalDetails(content, canEdit) {
+        return Boolean(content && (content.url || (content.title && content.description) || (canEdit && content.date)));
+    }
+
+    function openDecisionProposalDetails(card, title, payload) {
+        var openModal = card.closest('#commonTopbarModalBody') && typeof window.commonTopbarPushModal === 'function'
+            ? window.commonTopbarPushModal
+            : window.commonTopbarOpenModal;
+        if (typeof openModal !== 'function') {
+            return;
+        }
+
+        var content = payload.proposalContent || {};
+        var texts = payload.texts || {};
+        var canEdit = payload.proposalEditable === true;
+        var description = content.title && content.description ? card.querySelector('textarea[name="proposal_descriptions[]"]') : null;
+        var url = content.url ? card.querySelector('input[name="proposal_info_urls[]"]') : null;
+        var dates = content.date && canEdit ? card.querySelector('[data-omo-proposal-dates]') : null;
+        if (!description && !url && !dates) {
+            return;
+        }
+
+        var html = '<div class="generic-form-stack" data-omo-decision-proposal-details>'
+            + (description ? '<div class="generic-form-field"><span class="generic-form-label" data-proposal-description-label></span>'
+                + '<div data-omo-proposal-html-field><div class="omo-proposal-html-editor" data-omo-proposal-html-editor></div>'
+                + '<textarea hidden aria-hidden="true" data-omo-proposal-html-value></textarea></div></div>' : '')
+            + (url ? '<label class="generic-form-field"><span class="generic-form-label" data-proposal-url-label></span>'
+                + '<input type="url" class="generic-form-control generic-form-control--compact"></label>' : '')
+            + '<div class="generic-form-actions"><button type="button" class="generic-action-button generic-action-button--secondary" data-proposal-details-close></button>'
+            + '<button type="button" class="generic-action-button generic-action-button--main" data-proposal-details-apply></button></div></div>';
+        openModal(title || texts.proposalDetails || 'Détails', html, 'html', {
+            keepDrawerOpen: Boolean(card.closest('#commonTopbarDrawerBody'))
+        });
+        var modal = document.querySelector('#commonTopbarModalBody [data-omo-decision-proposal-details]');
+        if (!modal) {
+            return;
+        }
+
+        var descriptionEditor = modal.querySelector('[data-omo-proposal-html-editor]');
+        if (descriptionEditor) {
+            modal.querySelector('[data-proposal-description-label]').textContent = texts.proposalDescriptionLabel || 'Description';
+            modal.querySelector('[data-omo-proposal-html-value]').value = description.value;
+            mount(descriptionEditor, {disabled: !canEdit}).catch(function () {
+                descriptionEditor.setAttribute('data-omo-proposal-html-error', '1');
+            });
+        }
+        var modalUrl = modal.querySelector('input[type="url"]');
+        if (modalUrl) {
+            modal.querySelector('[data-proposal-url-label]').textContent = texts.proposalInfoUrlLabel || 'URL';
+            modalUrl.placeholder = texts.proposalInfoUrlPlaceholder || 'https://...';
+            modalUrl.value = url.value;
+            modalUrl.readOnly = !canEdit;
+        }
+        var modalDates = dates ? dates.cloneNode(true) : null;
+        if (modalDates) {
+            modal.insertBefore(modalDates, modal.querySelector('.generic-form-actions'));
+        }
+
+        var close = modal.querySelector('[data-proposal-details-close]');
+        close.textContent = typeof window.omoUiText === 'function' ? window.omoUiText('fermer', 'Fermer') : 'Fermer';
+        close.addEventListener('click', function () {
+            if (typeof window.commonTopbarCloseModal === 'function') window.commonTopbarCloseModal();
+        });
+        var apply = modal.querySelector('[data-proposal-details-apply]');
+        apply.textContent = texts.proposalApply || 'Enregistrer';
+        apply.hidden = !canEdit;
+        if (canEdit) {
+            apply.addEventListener('click', function () {
+                if (descriptionEditor) {
+                    description.value = getValue(descriptionEditor).trim();
+                    var inlineField = description.closest('[data-omo-proposal-html-field]');
+                    var inlineEditor = inlineField && inlineField.querySelector('[data-omo-proposal-html-editor]');
+                    if (inlineEditor) {
+                        setValue(inlineEditor, description.value).catch(function () {
+                            inlineEditor.setAttribute('data-omo-proposal-html-error', '1');
+                        });
+                    }
+                }
+                if (modalUrl) url.value = modalUrl.value.trim();
+                if (modalDates) {
+                    var fields = modalDates.querySelectorAll('input');
+                    dates.querySelectorAll('input').forEach(function (field, index) {
+                        if (field.type === 'checkbox') {
+                            field.checked = fields[index].checked;
+                        } else {
+                            field.value = fields[index].value;
+                        }
+                    });
+                }
+                if (typeof window.commonTopbarCloseModal === 'function') window.commonTopbarCloseModal();
+                if (modalDates) dates.dispatchEvent(new Event('change', {bubbles: true}));
+                var titleInput = card.querySelector('input[type="text"][name="proposals[]"]');
+                if (titleInput) titleInput.focus();
+            });
+        }
+    }
+
     function refreshDecisionProposalCards(root, content, options) {
         if (!root || !root.querySelectorAll) {
             return;
@@ -191,8 +288,8 @@
                 return;
             }
 
-            if (!content.url && detailsButton) {
-                detailsButton.remove();
+            if (detailsButton) {
+                detailsButton.hidden = !hasDecisionProposalDetails(content, canEdit);
             }
 
             var field = descriptionInput.closest ? descriptionInput.closest('[data-omo-proposal-html-field]') : null;
@@ -234,6 +331,7 @@
                 }
                 descriptionInput.parentNode.insertBefore(field, descriptionInput);
                 field.appendChild(editor);
+                descriptionInput.setAttribute('data-omo-proposal-html-value', '');
                 field.appendChild(descriptionInput);
             }
 
@@ -260,6 +358,8 @@
         mountAll: mountAll,
         getValue: getValue,
         setValue: setValue,
+        hasDecisionProposalDetails: hasDecisionProposalDetails,
+        openDecisionProposalDetails: openDecisionProposalDetails,
         refreshDecisionProposalCards: refreshDecisionProposalCards
     };
 

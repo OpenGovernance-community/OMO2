@@ -1,5 +1,4 @@
 var omoUiText = window.omoUiText || function (key, fallback) { return fallback; };
-var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; };
 window.commonPageScripts = window.commonPageScripts || {};
 window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function (pageConfig, pageScript) {
         (function () {
@@ -22,7 +21,6 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                         const proposalList = form.querySelector('[data-omo-decision-vote-proposal-list]');
                         const proposalAddButton = form.querySelector('[data-omo-decision-vote-proposal-add]');
                         const settingsOpenButton = form.querySelector('[data-omo-decision-vote-settings-open]');
-                        const invitationOpenButton = form.querySelector('[data-omo-decision-invitations-open]');
                         const invitationSendOpenButton = form.querySelector('[data-omo-decision-invitations-send-open]');
                         const settingsTemplate = form.querySelector('[data-omo-decision-vote-settings-template]');
                         const hiddenChoiceModeInput = form.querySelector('[data-omo-decision-vote-hidden-choice-mode]');
@@ -196,31 +194,6 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                             }
 
                             return yesLabel + ' (' + String(options.length) + ' options de ' + normalizeVoteWeightNumber(String(Math.min.apply(Math, weights))) + ' a ' + normalizeVoteWeightNumber(String(Math.max.apply(Math, weights))) + ')';
-                        };
-
-                        const openInvitationModal = function () {
-                            if (!invitationOpenButton || typeof window.commonTopbarOpenModal !== 'function') {
-                                return;
-                            }
-
-                            let invitationUrl = String(invitationOpenButton.getAttribute('data-omo-decision-invitations-url') || '');
-                            if (invitationUrl === '') {
-                                return;
-                            }
-                            if (invitationOpenButton.getAttribute('data-omo-decision-invitations-draft') === '1' && form.id !== '') {
-                                window.omoDecisionInvitationDraftTargetForm = form;
-                                const draftUrl = new URL(invitationUrl, window.location.origin);
-                                draftUrl.searchParams.set('draft_form_id', form.id);
-                                invitationUrl = draftUrl.toString();
-                            }
-
-                            const invitationTitle = String(
-                                invitationOpenButton.getAttribute('data-omo-decision-invitations-title')
-                                || invitationOpenButton.textContent
-                                || 'Inviter des participants'
-                            );
-
-                            window.commonTopbarOpenModal(invitationTitle, invitationUrl, 'fetch');
                         };
 
                         const openInvitationSendModal = function () {
@@ -559,7 +532,6 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                             const titleInput = card.querySelector('input[name="proposals[]"]');
                             const descriptionInput = card.querySelector('[data-omo-decision-vote-proposal-description]');
                             const descriptionEditor = card.querySelector('[data-omo-decision-vote-proposal-description-editor]');
-                            const infoUrlInput = card.querySelector('[data-omo-decision-vote-proposal-info-url]');
 
                             if (payload.proposalContent && !payload.proposalContent.title && titleInput) {
                                 titleInput.type = 'hidden';
@@ -569,9 +541,6 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                                     value: descriptionInput ? String(descriptionInput.value || '') : '',
                                     disabled: payload.proposalEditable !== true,
                                 });
-                            }
-                            if (payload.proposalContent && !payload.proposalContent.url && detailsButton) {
-                                detailsButton.remove();
                             }
 
                             if (menuToggle && menuPanel) {
@@ -593,76 +562,8 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                             if (detailsButton) {
                                 detailsButton.addEventListener('click', function () {
                                     closeProposalMenus();
-                                    if (detailsButton.disabled || typeof window.commonTopbarOpenModal !== 'function') {
-                                        return;
-                                    }
-
-                                    const proposalLabelNode = card.querySelector('[data-omo-decision-vote-proposal-label]');
-                                    const modalTitle = proposalLabelNode
-                                        ? String(proposalLabelNode.textContent || '').trim()
-                                        : String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : "Détails");
-                                    const proposalContent = payload.proposalContent || {title: true, description: true};
-                                    const descriptionDetailsField = proposalContent.title && proposalContent.description
-                                        ? '  <label style="display:grid;gap:6px;">'
-                                            + '    <span class="generic-form-label">' + String(payload.texts && payload.texts.proposalDescriptionLabel ? payload.texts.proposalDescriptionLabel : 'Description') + '</span>'
-                                            + '    <div data-omo-proposal-html-field><div class="omo-proposal-html-editor" data-omo-proposal-html-editor data-omo-decision-vote-proposal-modal-description></div><textarea hidden aria-hidden="true" data-omo-proposal-html-value></textarea></div>'
-                                            + '  </label>'
-                                        : '';
-                                    const modalHtml = ''
-                                        + '<div class="generic-section generic-section--stack" style="display:grid;gap:12px;">'
-                                        + descriptionDetailsField
-                                        + '  <label style="display:grid;gap:6px;">'
-                                        + '    <span class="generic-form-label">' + String(payload.texts && payload.texts.proposalInfoUrlLabel ? payload.texts.proposalInfoUrlLabel : 'URL') + '</span>'
-                                        + '    <input type="url" class="generic-form-control generic-form-control--compact" data-omo-decision-vote-proposal-modal-info-url placeholder="' + String(payload.texts && payload.texts.proposalInfoUrlPlaceholder ? payload.texts.proposalInfoUrlPlaceholder : 'https://...') + '">'
-                                        + '  </label>'
-                                        + '  <div style="display:flex;justify-content:flex-end;gap:8px;">'
-                                        + ("    <button type=\"button\" class=\"generic-action-button generic-action-button--secondary\" data-omo-decision-vote-proposal-modal-cancel>" + omoUiHtml("fermer", "Fermer") + "</button>")
-                                        + '    <button type="button" class="generic-action-button generic-action-button--main" data-omo-decision-vote-proposal-modal-apply>' + String(payload.texts && payload.texts.proposalApply ? payload.texts.proposalApply : 'Enregistrer') + '</button>'
-                                        + '  </div>'
-                                        + '</div>';
-
-                                    window.commonTopbarOpenModal(modalTitle || omoUiText("details", "Détails"), modalHtml, 'html');
-                                    const modalBody = document.getElementById('commonTopbarModalBody');
-                                    if (!modalBody) {
-                                        return;
-                                    }
-
-                                    const modalDescription = modalBody.querySelector('[data-omo-decision-vote-proposal-modal-description]');
-                                    const modalInfoUrl = modalBody.querySelector('[data-omo-decision-vote-proposal-modal-info-url]');
-                                    const modalCancel = modalBody.querySelector('[data-omo-decision-vote-proposal-modal-cancel]');
-                                    const modalApply = modalBody.querySelector('[data-omo-decision-vote-proposal-modal-apply]');
-                                    if (modalDescription && window.omoProposalHtml && typeof window.omoProposalHtml.mount === 'function') {
-                                        window.omoProposalHtml.mount(modalDescription, {value: descriptionInput ? String(descriptionInput.value || '') : ''});
-                                    }
-                                    if (modalDescription) {
-                                        modalDescription.setAttribute('data-omo-proposal-html-initial', descriptionInput ? String(descriptionInput.value || '') : '');
-                                    }
-                                    if (modalInfoUrl) {
-                                        modalInfoUrl.value = infoUrlInput ? String(infoUrlInput.value || '') : '';
-                                    }
-                                    if (modalCancel) {
-                                        modalCancel.addEventListener('click', function () {
-                                            if (typeof window.commonTopbarCloseModal === 'function') {
-                                                window.commonTopbarCloseModal();
-                                            }
-                                        });
-                                    }
-                                    if (modalApply) {
-                                        modalApply.addEventListener('click', function () {
-                                            if (descriptionInput && modalDescription && window.omoProposalHtml && typeof window.omoProposalHtml.getValue === 'function') {
-                                                descriptionInput.value = String(window.omoProposalHtml.getValue(modalDescription) || '').trim();
-                                            }
-                                            if (infoUrlInput && modalInfoUrl) {
-                                                infoUrlInput.value = String(modalInfoUrl.value || '').trim();
-                                            }
-                                            if (typeof window.commonTopbarCloseModal === 'function') {
-                                                window.commonTopbarCloseModal();
-                                            }
-                                            if (titleInput) {
-                                                titleInput.focus();
-                                            }
-                                        });
-                                    }
+                                    const label = card.querySelector('[data-omo-decision-vote-proposal-label]');
+                                    window.omoProposalHtml?.openDecisionProposalDetails?.(card, label?.textContent.trim(), payload);
                                 });
                             }
 
@@ -693,9 +594,9 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                             const proposalDescriptionField = !proposalContent.title && proposalContent.description
                                 ? '<div data-omo-proposal-html-field><div class="omo-proposal-html-editor" data-omo-proposal-html-editor data-omo-decision-vote-proposal-description-editor' + (payload.proposalEditable === true ? '' : ' data-omo-proposal-html-disabled="1"') + '></div><textarea hidden aria-hidden="true" name="proposal_descriptions[]" data-omo-proposal-html-value data-omo-decision-vote-proposal-description></textarea></div>'
                                 : '<textarea hidden aria-hidden="true" name="proposal_descriptions[]" data-omo-decision-vote-proposal-description></textarea>';
-                            const proposalDetailsButton = proposalContent.url
-                                ? '        <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-vote__proposal-menu-item" data-omo-decision-vote-proposal-settings role="menuitem">' + String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : "Détails") + '</button>'
-                                : '';
+                            const hideDetails = !window.omoProposalHtml?.hasDecisionProposalDetails?.(proposalContent, true);
+                            const proposalDetailsButton = '        <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-vote__proposal-menu-item" data-omo-decision-vote-proposal-settings role="menuitem"'
+                                + (hideDetails ? ' hidden' : '') + '>' + String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : 'Détails') + '</button>';
                             card.innerHTML = ''
                                 + '<button type="button" class="omo-decision-vote__proposal-drag generic-drag-handle generic-drag-handle--stretch" data-omo-decision-vote-proposal-drag title="' + String(payload.texts && payload.texts.proposalReorder ? payload.texts.proposalReorder : 'Réordonner') + '" aria-label="' + String(payload.texts && payload.texts.proposalReorder ? payload.texts.proposalReorder : 'Réordonner') + '">&#8942;&#8942;</button>'
                                 + '<div class="omo-decision-vote__proposal-main">'
@@ -748,11 +649,6 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                             });
                         }
 
-                        if (invitationOpenButton) {
-                            invitationOpenButton.addEventListener('click', function () {
-                                openInvitationModal();
-                            });
-                        }
 
                         if (invitationSendOpenButton) {
                             invitationSendOpenButton.addEventListener('click', function () {

@@ -200,7 +200,6 @@ if (!function_exists('omoDecisionConsentModuleRender')) {
         $oneProposalAtATime = !empty($config['one_proposal_at_a_time']);
         $proposalContent = omoDecisionNormalizeProposalContent($config['proposal_content'] ?? null);
         $proposalContentSummary = omoDecisionBuildProposalContentSummary($proposalContent, $lang, $sourceLang);
-        $proposalContentUrlEnabled = !empty($proposalContent['url']);
         $liveResultsAnonymous = $isAnonymous;
         $choices = $config['choices'];
         $choiceUiMap = omoDecisionConsentGetChoiceUiMap();
@@ -263,6 +262,7 @@ if (!function_exists('omoDecisionConsentModuleRender')) {
         $isEditable = $isManageMode && !$resultsMode;
         $canEditStructure = $isEditable && !$coreLocked;
         $canEditProposals = $isEditable && !$coreLocked;
+        $hasProposalDetails = omoDecisionHasProposalDetails($proposalContent, $canEditProposals);
         $canEditStartDates = $isEditable && !$startDatesLocked;
         $canEnableNamedVote = !$isAnonymous
             || !($decision instanceof DecisionProcess)
@@ -686,7 +686,7 @@ if (!function_exists('omoDecisionConsentModuleRender')) {
                             <div class="omo-decision-consent__proposal-menu" data-omo-decision-consent-proposal-menu>
                                 <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-consent__proposal-menu-toggle" data-omo-decision-consent-proposal-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="<?= $escape(t('decisions.consent.field.proposal_actions', [], $lang, $sourceLang)) ?>">...</button>
                                 <div class="omo-decision-consent__proposal-menu-panel omo-decision-proposal-menu-panel generic-soft-panel" data-omo-decision-consent-proposal-menu-panel role="menu" hidden>
-                                    <?php if ($proposalContentUrlEnabled): ?><button type="button" class="generic-action-button generic-action-button--secondary omo-decision-consent__proposal-menu-item" data-omo-decision-consent-proposal-settings role="menuitem"><?= $escape(t('decisions.consent.field.proposal_details', [], $lang, $sourceLang)) ?></button><?php endif; ?>
+                                    <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-consent__proposal-menu-item" data-omo-decision-consent-proposal-settings role="menuitem"<?= $hasProposalDetails ? '' : ' hidden' ?>><?= $escape(t('decisions.consent.field.proposal_details', [], $lang, $sourceLang)) ?></button>
                                     <?php if ($canEditProposals): ?>
                                     <button type="button" class="generic-action-button generic-action-button--danger omo-decision-consent__proposal-menu-item" data-omo-decision-consent-proposal-remove role="menuitem"><?= $escape(t('decisions.consent.field.proposals_remove', [], $lang, $sourceLang)) ?></button>
                                     <?php endif; ?>

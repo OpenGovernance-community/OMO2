@@ -598,7 +598,9 @@
             return;
         }
 
-        closeDrawer();
+        if (!options || !options.keepDrawerOpen) {
+            closeDrawer();
+        }
         while (modalStack.length > 0) {
             popModal();
         }

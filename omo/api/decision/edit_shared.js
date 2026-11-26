@@ -484,6 +484,7 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
         const activeQuestionKey = getActiveQuestionKey(root);
         const originalStatus = root.getAttribute('data-original-status') || 'draft';
         const commonData = getCompleteFormData(processForm);
+        const commonFields = new Set(commonData.keys());
         const panels = Array.prototype.slice.call(root.querySelectorAll('[data-omo-decision-question-panel]'));
         const activeQuestionIndex = panels.findIndex(function (panel) {
             return (panel.getAttribute('data-question-key') || '') === activeQuestionKey;
@@ -506,9 +507,8 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
             const form = panel.querySelector(questionFormSelector);
             const formData = getCompleteFormData(form);
             const serialized = new URLSearchParams();
-            commonData.forEach(function (value, key) {
-                formData.set(key, value);
-            });
+            commonFields.forEach(key => formData.delete(key));
+            commonData.forEach((value, key) => formData.append(key, value));
             if (index < panels.length - 1) {
                 formData.set('status', originalStatus);
             }
@@ -681,18 +681,6 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
                             window.commonTopbarCloseModal();
                         }
                     });
-                }
-                return;
-            }
-            const invitationButton = event.target.closest('[data-omo-decision-invitations-open]');
-            if (invitationButton && root.contains(invitationButton)) {
-                const url = invitationButton.getAttribute('data-omo-decision-invitations-url') || '';
-                if (url && typeof window.commonTopbarOpenModal === 'function') {
-                    window.commonTopbarOpenModal(
-                        invitationButton.getAttribute('data-omo-decision-invitations-title') || invitationButton.textContent || 'Invitations',
-                        url,
-                        'fetch'
-                    );
                 }
                 return;
             }

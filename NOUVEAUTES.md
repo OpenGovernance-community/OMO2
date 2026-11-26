@@ -4,6 +4,12 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-11-26
+
+- Dans les scrutins, le menu « ... » des propositions retrouve l’action « Détails » pour modifier la description, le lien ou le créneau selon les champs activés.
+
+- Dans les scrutins, « Inviter » rouvre directement la liste des invités externes enregistrés. Le format `Nom Prénom <adresse@exemple.ch>` conserve le nom avec l’adresse. Lors de la création d’un scrutin à partir d’un duplicata, les sélections faites dans « Inviter » sont enregistrées avec le scrutin.
+
 ## 2026-11-18
 
 - Sécurité : les POST du navigateur vérifient la même origine, y compris avant connexion. Les retours de connexion refusent les chemins pouvant rediriger vers un autre domaine. Les fichiers HTML, SVG et autres formats actifs sont téléchargés au lieu de s’exécuter dans le navigateur sur le domaine du site. Mise à jour ciblée des dépendances de lecture des tableurs et de Symfony.

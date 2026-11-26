@@ -535,7 +535,6 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
         $oneProposalAtATime = !$consultationOnly && !empty($voteConfig['one_proposal_at_a_time']);
         $proposalContent = omoDecisionNormalizeProposalContent($voteConfig['proposal_content'] ?? null);
         $proposalContentSummary = omoDecisionBuildProposalContentSummary($proposalContent, $lang, $sourceLang);
-        $proposalContentUrlEnabled = !empty($proposalContent['url']);
         $liveResultsAnonymous = $isAnonymous;
         $voteWeightEnabled = !empty($voteConfig['vote_weight_enabled']);
         $voteWeightQuestion = trim((string)($voteConfig['vote_weight_question'] ?? ''));
@@ -579,6 +578,7 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
         $isEditable = $isManageMode && !$resultsMode;
         $canEditStructure = $isEditable && !$coreLocked;
         $canEditProposals = $isEditable && !$coreLocked;
+        $hasProposalDetails = omoDecisionHasProposalDetails($proposalContent, $canEditProposals);
         $canEditStartDates = $isEditable && !$startDatesLocked;
         $canEnableNamedVote = !$isAnonymous
             || !($decision instanceof DecisionProcess)
@@ -1185,14 +1185,14 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
                             aria-label="<?= $escape(t('decisions.vote.field.proposal_actions', [], $lang, $sourceLang)) ?>"
                                     >...</button>
                                     <div class="omo-decision-vote__proposal-menu-panel omo-decision-proposal-menu-panel generic-soft-panel" data-omo-decision-vote-proposal-menu-panel role="menu" hidden>
-                                        <?php if ($proposalContentUrlEnabled): ?><button
+                                        <button
                                             type="button"
                                             class="generic-action-button generic-action-button--secondary omo-decision-vote__proposal-menu-item"
                                             data-omo-decision-vote-proposal-settings
-                                            role="menuitem"
+                                            role="menuitem"<?= $hasProposalDetails ? '' : ' hidden' ?>
                                         >
                                             <?= $escape(t('decisions.vote.field.proposal_details', [], $lang, $sourceLang)) ?>
-                                        </button><?php endif; ?>
+                                        </button>
                                         <?php if ($canEditProposals): ?>
                                         <button
                                             type="button"

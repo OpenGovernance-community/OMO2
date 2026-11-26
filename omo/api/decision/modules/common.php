@@ -14,6 +14,7 @@ use dbObject\User;
 require_once dirname(__DIR__, 4) . '/common/choice/proposal-dates.php';
 require_once dirname(__DIR__, 4) . '/common/choice/process-schedule.php';
 require_once dirname(__DIR__, 4) . '/common/choice/decision-visibility.php';
+require_once dirname(__DIR__, 4) . '/common/invitation_recipients.php';
 
 if (!class_exists('OmoDecisionModuleCapturedResponse', false)) {
     class OmoDecisionModuleCapturedResponse extends RuntimeException
@@ -669,6 +670,13 @@ if (!function_exists('omoDecisionProposalTitleIsVisible')) {
     {
         $proposalContent = omoDecisionNormalizeProposalContent($proposalContent);
         return !empty($proposalContent['title']) && trim((string)$title) !== '';
+    }
+}
+
+if (!function_exists('omoDecisionHasProposalDetails')) {
+    function omoDecisionHasProposalDetails(array $content, bool $canEdit): bool
+    {
+        return $content['url'] || ($content['title'] && $content['description']) || ($canEdit && $content['date']);
     }
 }
 
@@ -2342,11 +2350,11 @@ if (!function_exists('omoDecisionInvitationGetSourceLang')) {
                 'context' => 'Section title for guest email invitations in the inline invitation editor.',
             ],
             'decisions.invitations.inline_guests_placeholder' => [
-                'text' => 'prenom.nom@exemple.ch',
+                'text' => 'Nom Prénom <prenom.nom@exemple.ch>',
                 'context' => 'Textarea placeholder for guest email invitations in the inline invitation editor.',
             ],
             'decisions.invitations.inline_guests_hint' => [
-                'text' => 'Une adresse par ligne. Les invitations seront envoyées plus tard.',
+                'text' => 'Une adresse par ligne, seule ou au format « Nom Prénom <adresse@exemple.ch> ». Les invitations seront envoyées plus tard.',
                 'context' => 'Hint below the guest email textarea in the inline invitation editor.',
             ],
             'decisions.invitations.inline_public_open_title' => [
@@ -2517,30 +2525,6 @@ if (!function_exists('omoDecisionBuildInvitationSendPopupUrl')) {
     }
 }
 
-if (!function_exists('omoDecisionParseInvitationEmails')) {
-    function omoDecisionParseInvitationEmails($value)
-    {
-        $rawItems = is_array($value)
-            ? $value
-            : preg_split('/[\r\n,;]+/', (string)$value);
-        $rawItems = is_array($rawItems) ? $rawItems : [];
-
-        $emails = [];
-        foreach ($rawItems as $item) {
-            $email = trim(mb_strtolower((string)$item, 'UTF-8'));
-            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                continue;
-            }
-
-            if (!in_array($email, $emails, true)) {
-                $emails[] = $email;
-            }
-        }
-
-        return $emails;
-    }
-}
-
 if (!function_exists('omoDecisionExtractInvitationSelections')) {
     function omoDecisionExtractInvitationSelections($decision)
     {
@@ -2570,7 +2554,8 @@ if (!function_exists('omoDecisionExtractInvitationSelections')) {
 
                 $email = trim((string)$invitation->get('email'));
                 if ($email !== '') {
-                    $selectedEmails[] = $email;
+                    $name = trim((string)$invitation->get('display_name'));
+                    $selectedEmails[] = commonFormatInvitationEmailRecipient($email, strcasecmp($name, $email) === 0 ? '' : $name);
                 }
             }
         }
@@ -2803,7 +2788,7 @@ if (!function_exists('omoDecisionApplyInvitationSelections')) {
         $selectedUserIds = array_values(array_unique(array_filter(array_map('intval', $selectedUserIds), static function ($userId) {
             return $userId > 0;
         })));
-        $selectedEmails = omoDecisionParseInvitationEmails($selectedEmails);
+        $emailRecipients = commonParseInvitationEmailRecipients($selectedEmails);
 
         $validHolonLabels = [];
         foreach ($selectedHolonIds as $holonId) {
@@ -2859,11 +2844,12 @@ if (!function_exists('omoDecisionApplyInvitationSelections')) {
                 'display_name' => $validUserLabels[$userId] ?? '',
             ];
         }
-        foreach ($selectedEmails as $email) {
+        foreach ($emailRecipients as $recipient) {
+            $email = $recipient['email'];
             $desiredInvitations['email:' . $email] = [
                 'invitation_type' => DecisionInvitation::TYPE_EMAIL,
                 'email' => $email,
-                'display_name' => $email,
+                'display_name' => $recipient['display_name'] !== '' ? $recipient['display_name'] : $email,
             ];
         }
 
@@ -2953,8 +2939,8 @@ if (!function_exists('omoDecisionPersistInlineInvitationDraft')) {
     }
 }
 
-if (!function_exists('omoDecisionRenderInlineInvitationEditorScript')) {
-    function omoDecisionRenderInlineInvitationEditorScript()
+if (!function_exists('omoDecisionRenderInvitationEditorScript')) {
+    function omoDecisionRenderInvitationEditorScript()
     {
         static $alreadyRendered = false;
         if ($alreadyRendered) {
@@ -3098,7 +3084,7 @@ if (!function_exists('omoDecisionRenderInlineInvitationSection')) {
 
             <p class="omo-decision-invitations-editor__hint"><?= $escape(t('decisions.invitations.inline_save_hint', [], $lang, $sourceLang)) ?></p>
         </div>
-        <?= omoDecisionRenderInlineInvitationEditorScript() ?>
+        <?= omoDecisionRenderInvitationEditorScript() ?>
         <?php
 
         return (string)ob_get_clean();
@@ -3683,6 +3669,7 @@ if (!function_exists('omoDecisionRenderInvitationSection')) {
                     . '</p>'
                     : ''
             )
-        . '</div>';
+        . '</div>'
+        . omoDecisionRenderInvitationEditorScript();
     }
 }

@@ -1,5 +1,4 @@
 var omoUiText = window.omoUiText || function (key, fallback) { return fallback; };
-var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; };
 window.commonPageScripts = window.commonPageScripts || {};
 window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (pageConfig, pageScript) {
 (function () {
@@ -16,8 +15,8 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
         return;
     }
 
-    if (typeof window.initGenericComponents === 'function') {
-        window.initGenericComponents(form);
+    if (isDraft) {
+        window.omoDecisionInvitationDraftTargetForm = null;
     }
 
     function getDraftValues(name) {
@@ -83,11 +82,7 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
     function applyDraftSelection() {
         var fields = draftTargetForm ? draftTargetForm.querySelector('[data-omo-decision-invitations-draft-fields]') : null;
         var formData = new FormData(form);
-        var emails = String(formData.get('emails') || '').split(/[\r\n,;]+/).map(function (email) {
-            return email.trim();
-        }).filter(function (email, index, values) {
-            return email !== '' && values.indexOf(email) === index;
-        });
+        var emails = String(formData.get('emails') || '');
         var summary;
         var summaryStrong;
         var summaryParts = getSelectedLabels('holon_ids[]');
@@ -105,7 +100,7 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
         formData.getAll('user_ids[]').forEach(function (value) {
             appendDraftField(fields, 'invitation_user_ids[]', String(value));
         });
-        appendDraftField(fields, 'invitation_emails', emails.join('\n'));
+        appendDraftField(fields, 'invitation_emails', emails);
         if (formData.has('allow_public_self_registration')) {
             appendDraftField(fields, 'allow_public_self_registration', '1');
         }
@@ -113,8 +108,8 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
         if (userCount > 0) {
             summaryParts.push(omoUiText("invitation_member_count", userCount + (userCount > 1 ? " membres" : " membre"), {count: userCount}));
         }
-        if (emails.length > 0) {
-            summaryParts.push(omoUiText("invitation_guest_count", emails.length + (emails.length > 1 ? " invités" : " invité"), {count: emails.length}));
+        if (emails.trim() !== '') {
+            summaryParts.push(pageConfig.guestsLabel);
         }
         if (formData.has('allow_public_self_registration')) {
             summaryParts.push(omoUiText("participation_publique_ouverte", "Participation publique ouverte"));
@@ -132,6 +127,21 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
     }
 
     synchronizeDraftSelection();
+    var selectedMembers = Array.from(form.querySelectorAll('[name="user_ids[]"]:checked:not(:disabled)'));
+    selectedMembers.reverse().forEach(function (input) {
+        var label = input.closest('label');
+        label.parentElement.prepend(label);
+    });
+    if (typeof window.initGenericComponents === 'function') {
+        window.initGenericComponents(form);
+    }
+    if (isDraft && draftTargetForm) {
+        var activeTab = form.elements.emails.value.trim() !== '' ? 'Guests' : (selectedMembers.length > 0 ? 'Members' : '');
+        var tab = form.querySelector('[data-generic-tab-target="omoDecisionInvitationsTab' + activeTab + '"]');
+        if (tab) {
+            tab.click();
+        }
+    }
 
     Array.prototype.forEach.call(form.querySelectorAll('[data-omo-decision-holon-toggle]'), function (toggle) {
         toggle.addEventListener('click', function (event) {
@@ -164,7 +174,6 @@ window.commonPageScripts["/omo/api/decision/invitations_popup.js"] = function (p
                 feedback.textContent = omoUiText("impossible_de_retrouver_le_formulaire_de_creation", "Impossible de retrouver le formulaire de création.");
                 return;
             }
-            window.omoDecisionInvitationDraftTargetForm = null;
             if (typeof window.commonTopbarCloseModal === 'function') {
                 window.commonTopbarCloseModal();
             }
