@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ai_access.php';
 require_once __DIR__ . '/translation_bundles.php';
+require_once __DIR__ . '/visio.php';
 
 use dbObject\VideoRoom;
 
@@ -28,7 +29,7 @@ function visioTranslationTranslator(string $locale): Closure
         'session_closed' => ['text' => 'La session est terminée. Vous pouvez redémarrer le micro.', 'context' => 'Translation service closed the session normally'],
         'login_required' => ['text' => 'Reconnectez-vous à OMO2 pour démarrer une traduction.', 'context' => 'The signed-in session expired before starting live translation'],
         'access_denied' => ['text' => 'Votre compte n’a pas accès aux fonctions IA.', 'context' => 'Account does not have AI access for live translation'],
-        'configuration' => ['text' => 'Configurez une clé API OpenAI sur le serveur pour activer ce test.', 'context' => 'OpenAI API configuration is missing for this test'],
+        'configuration' => ['text' => 'Configurez une clé API OpenAI sur le site OMO2 pour activer la traduction.', 'context' => 'OpenAI API configuration is missing on the OMO2 website'],
         'csrf' => ['text' => 'Rechargez la page avant de démarrer la traduction.', 'context' => 'Expired translation session request token'],
         'invalid_language' => ['text' => 'Choisissez une langue de destination proposée.', 'context' => 'Unsupported translation target validation'],
         'rate_limit' => ['text' => 'La limite de nouvelles sessions est atteinte. Réessayez dans un instant.', 'context' => 'Live translation session creation request rate limit'],
@@ -58,6 +59,9 @@ function visioTranslationTranslator(string $locale): Closure
         'room_start' => ['text' => 'Traduire', 'context' => 'Start translating a video meeting'],
         'room_unavailable' => ['text' => 'Cette salle de visioconférence est indisponible.', 'context' => 'Translation requested for an unavailable video room'],
         'audio_source' => ['text' => 'Source audio', 'context' => 'Audio source selector label'],
+        'jitsi_audio' => ['text' => 'Son de Jitsi', 'context' => 'Direct audio from the Jitsi meeting bridge'],
+        'jitsi_connecting' => ['text' => 'Raccordement au son de Jitsi…', 'context' => 'Waiting for the Jitsi audio relay'],
+        'jitsi_join_first' => ['text' => 'Rejoignez la réunion pour traduire le son de Jitsi.', 'context' => 'The viewer has to be admitted to the Jitsi room before server-side translation'],
         'tab_audio' => ['text' => 'Son de l’onglet', 'context' => 'Audio that plays in the current browser tab'],
         'microphone' => ['text' => 'Micro', 'context' => 'Local microphone as an audio source'],
         'room_placeholder' => ['text' => 'Le son sélectionné est transmis à OpenAI pendant la traduction.', 'context' => 'Meeting audio disclosure shown in the empty translation line'],
@@ -88,10 +92,38 @@ function visioTranslationClientMessages(Closure $translate): string
     foreach (['permission', 'connecting', 'listening', 'reconnecting', 'stopped', 'session_closed',
         'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
         'microphone_ended', 'https_required', 'unsupported', 'tab_permission', 'tab_required', 'tab_ended',
-        'room_listening', 'room_stopped'] as $key) {
+        'room_listening', 'room_stopped', 'jitsi_connecting', 'jitsi_join_first'] as $key) {
         $messages[$key] = $translate($key);
     }
     return json_encode($messages, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+}
+
+function visioDirectTranslationAvailable(): bool
+{
+    return envBool('JITSI_DIRECT_TRANSLATION_ENABLED', false) && visioConfig()['enabled']
+        && function_exists('openssl_encrypt');
+}
+
+function visioDirectTranslationConnection(VideoRoom $room, int $userId, string $participant, string $language, string $clientSecret): ?array
+{
+    $config = visioConfig();
+    $claims = json_encode([
+        'room' => $room->jitsiRoomName(),
+        'user' => visioUserIdentity($userId, $config['secret']),
+        'participant' => $participant,
+        'language' => $language,
+        'clientSecret' => $clientSecret,
+        'expires' => time() + 30,
+    ], JSON_THROW_ON_ERROR);
+
+    // The browser forwards the ticket without receiving the OpenAI credential.
+    $key = hash_hmac('sha256', 'omo-translation-ticket-v2', $config['secret'], true);
+    $nonce = random_bytes(12);
+    $encrypted = openssl_encrypt($claims, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag);
+    if ($encrypted === false) return null;
+
+    $url = preg_replace('~^http~', 'ws', $config['url']) . '/omo-translation';
+    return ['value' => 'v2.' . visioBase64Url($nonce . $tag . $encrypted), 'url' => $url];
 }
 
 function visioTranslationAccess(int $userId, ?VideoRoom $room = null): array
@@ -108,7 +140,7 @@ function visioTranslationAccess(int $userId, ?VideoRoom $room = null): array
     if ($apiKey === '' && commonAiGetTranscriptionProvider() === 'openai') {
         $apiKey = commonAiGetTranscriptionApiKey();
     }
-    if ($apiKey === '' || !function_exists('curl_init')) {
+    if (!function_exists('curl_init') || $apiKey === '') {
         return ['status' => 503, 'error' => 'configuration'];
     }
 

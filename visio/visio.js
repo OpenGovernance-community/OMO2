@@ -84,7 +84,17 @@
             finally { disablingCamera = false; }
         };
         api.addListener('videoMuteStatusChanged', event => { if (!event.muted) enforceCameraOff(); });
-        api.addListener('videoConferenceJoined', () => { setStatus(''); enforceCameraOff(); });
+        api.addListener('videoConferenceJoined', event => {
+            if (translation) translation.dataset.participant = event.id;
+            setStatus('');
+            enforceCameraOff();
+        });
+        api.addListener('videoConferenceLeft', () => {
+            if (translation) {
+                delete translation.dataset.participant;
+                translation.querySelector('[data-translation-stop]').click();
+            }
+        });
         api.addListener('participantRoleChanged', event => {
             if (event.role === 'moderator' && config.access.moderator) api.executeCommand('subject', config.title);
         });

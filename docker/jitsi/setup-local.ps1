@@ -23,7 +23,7 @@ $localAddress = if ($defaultRoute) { Get-NetIPAddress -InterfaceIndex $defaultRo
 if (-not $localAddress) { throw 'No active IPv4 network found. Connect to the network and run setup again.' }
 $values = [ordered]@{ JWT_APP_ID = 'omo2'; JVB_ADVERTISE_IPS = $localAddress }
 $content = [IO.File]::ReadAllText($jitsiEnv, $utf8)
-foreach ($key in @('JWT_APP_SECRET', 'JICOFO_AUTH_PASSWORD', 'JVB_AUTH_PASSWORD')) {
+foreach ($key in @('JWT_APP_SECRET', 'JICOFO_AUTH_PASSWORD', 'JVB_AUTH_PASSWORD', 'JITSI_TRANSLATION_BRIDGE_KEY')) {
     $match = [regex]::Match($content, '(?m)^' + $key + '=([a-f0-9]{64})\r?$')
     $values[$key] = if ($match.Success) { $match.Groups[1].Value } else { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
 }

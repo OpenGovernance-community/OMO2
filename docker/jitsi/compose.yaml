@@ -1,4 +1,4 @@
-# Local Jitsi: Apache terminates HTTPS; only the frontend joins the app network.
+# Local Jitsi: Apache terminates HTTPS for the frontend and optional translation relay.
 x-runtime: &runtime
   restart: unless-stopped
   read_only: true
@@ -77,13 +77,14 @@ services:
       JWT_ENABLE_DOMAIN_VERIFICATION: "1"
       JWT_ACCEPTED_ISSUERS: omo2
       JWT_ACCEPTED_AUDIENCES: omo2
-      XMPP_MUC_MODULES: token_affiliation,token_lobby_bypass,omo_lobby_autostart
+      XMPP_MUC_MODULES: token_affiliation,token_lobby_bypass,omo_lobby_autostart,omo_translation
     tmpfs:
       - /run:size=32m,mode=1750,exec,uid=1000,gid=1000
       - /tmp:size=16m,mode=1777,noexec,uid=1000,gid=1000
       - /var/lib/prosody:size=32m,uid=1000,gid=1000
     volumes:
       - ../jitsi-vps/prosody-plugins/mod_omo_lobby_autostart.lua:/prosody-plugins-custom/mod_omo_lobby_autostart.lua:ro
+      - ../jitsi-vps/prosody-plugins/mod_omo_translation.lua:/prosody-plugins-custom/mod_omo_translation.lua:ro
     networks:
       jitsi:
         aliases:
@@ -100,6 +101,8 @@ services:
       JICOFO_ENABLE_HEALTH_CHECKS: "1"
       ENABLE_AUTO_OWNER: "0"
       JICOFO_MAX_MEMORY: 256m
+    volumes:
+      - ./translation/jicofo.conf:/config/custom-jicofo.conf:ro
     networks:
       jitsi:
         aliases:
@@ -124,6 +127,24 @@ services:
       - "10000:10000/udp"
     depends_on:
       - jitsi-prosody
+
+  jitsi-translation:
+    profiles: [translation]
+    build: ./translation
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    env_file: ./.env.private
+    networks:
+      - default
+      - jitsi
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
 
 networks:
   jitsi:

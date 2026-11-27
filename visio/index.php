@@ -184,6 +184,7 @@ if ($saved) unset($_SESSION['visio_saved_room']);
 $messages = ['copied' => $vt('copied'), 'copyFailed' => $vt('copy_failed'), 'ended' => $vt('ended'), 'error' => $vt('video_failed'), 'saved' => $vt('saved')];
 $client = ['messages' => $messages, 'saved' => $saved];
 $translateRoom = null;
+$translateDirect = false;
 if ($access) {
     // Ancestor policy prevents camera capture even in Jitsi's prejoin/lobby screen.
     if (!empty($access['settings']['camera_restricted'])) header('Permissions-Policy: camera=()');
@@ -196,6 +197,7 @@ if ($access) {
         require_once dirname(__DIR__) . '/common/visio_translation.php';
         if (!isset(visioTranslationAccess($userId, $room)['error'])) {
             $translateRoom = visioTranslationTranslator($locale);
+            $translateDirect = visioDirectTranslationAvailable();
         }
     }
 }
@@ -388,6 +390,9 @@ if ($access) {
          aria-label="<?= $escape($translateRoom('transcript')) ?>" data-placeholder="<?= $escape($translateRoom('room_placeholder')) ?>" translate="no"></div>
     <div class="generic-action-row generic-action-row--nowrap visio-translation__actions">
         <select class="generic-form-control generic-form-control--compact visio-translation__source" name="source" aria-label="<?= $escape($translateRoom('audio_source')) ?>">
+            <?php if ($translateDirect): ?>
+            <option value="jitsi"><?= $escape($translateRoom('jitsi_audio')) ?></option>
+            <?php endif; ?>
             <option value="tab"><?= $escape($translateRoom('tab_audio')) ?></option>
             <option value="microphone"><?= $escape($translateRoom('microphone')) ?></option>
         </select>

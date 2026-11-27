@@ -11,11 +11,50 @@
     const status = form.querySelector('[data-translation-status]');
     const transcript = document.getElementById('translation-text');
     const media = navigator.mediaDevices;
-    const tabAvailable = !!source && typeof media?.getDisplayMedia === 'function';
-    const microphoneAvailable = typeof media?.getUserMedia === 'function';
+    const tabAvailable = !!source?.querySelector('[value="tab"]') && !!window.RTCPeerConnection && typeof media?.getDisplayMedia === 'function';
+    const microphoneAvailable = (!inRoom || !!source?.querySelector('[value="microphone"]')) && !!window.RTCPeerConnection && typeof media?.getUserMedia === 'function';
+    const jitsiAvailable = !!source?.querySelector('[value="jitsi"]') && !!window.WebSocket;
     const listeningMessage = inRoom ? messages.room_listening : messages.listening;
     const stoppedMessage = inRoom ? messages.room_stopped : messages.stopped;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const captionScroll = {frame: 0, position: 0, speed: 0, time: 0};
     let active = null;
+
+    function cancelCaptionScroll() {
+        cancelAnimationFrame(captionScroll.frame);
+        captionScroll.frame = 0;
+    }
+
+    function advanceCaptionScroll(time) {
+        const end = transcript.scrollWidth - transcript.clientWidth;
+        const visiblePosition = transcript.scrollLeft;
+        if (Math.abs(visiblePosition - captionScroll.position) > 1) {
+            captionScroll.position = visiblePosition;
+        }
+        const remaining = end - captionScroll.position;
+        if (remaining <= 1 || reducedMotion.matches) {
+            transcript.scrollLeft = end;
+            captionScroll.frame = 0;
+            return;
+        }
+
+        // Cap the speed during bursts and ease into the final few pixels.
+        const elapsed = Math.max(0, Math.min(time - captionScroll.time, 50)) / 1000;
+        const targetSpeed = Math.min(120, remaining * 5);
+        captionScroll.speed += (targetSpeed - captionScroll.speed) * elapsed * 8;
+        captionScroll.position += Math.min(remaining, captionScroll.speed * elapsed);
+        transcript.scrollLeft = captionScroll.position;
+        captionScroll.time = time;
+        captionScroll.frame = requestAnimationFrame(advanceCaptionScroll);
+    }
+
+    function followCaption() {
+        if (captionScroll.frame) return;
+        captionScroll.position = transcript.scrollLeft;
+        captionScroll.speed = 0;
+        captionScroll.time = performance.now();
+        captionScroll.frame = requestAnimationFrame(advanceCaptionScroll);
+    }
 
     function showStatus(message = '') {
         status.textContent = message;
@@ -30,6 +69,7 @@
         session.abort.abort();
         session.stream?.getTracks().forEach(track => track.stop());
         session.peer?.close();
+        session.socket?.close();
         setCapturing(false);
         showStatus(message);
     }
@@ -55,15 +95,88 @@
         }
     }
 
-    if (!window.isSecureContext || (!tabAvailable && !microphoneAvailable) || !window.RTCPeerConnection) {
+    function translationReady(session, languageCode) {
+        if (active !== session) return;
+        clearTimeout(session.connectionTimer);
+        if (inRoom) {
+            cancelCaptionScroll();
+            transcript.textContent = '';
+            transcript.scrollLeft = 0;
+        } else {
+            transcript.value = '';
+        }
+        transcript.lang = languageCode;
+        showStatus(listeningMessage);
+    }
+
+    function receiveTranslation(session, languageCode, data) {
+        if (active !== session) return;
+        let update;
+        try {
+            update = JSON.parse(data);
+        } catch {
+            return;
+        }
+        if (update?.type === 'session.ready') {
+            translationReady(session, languageCode);
+        } else if (update?.type === 'session.output_transcript.delta' && typeof update.delta === 'string') {
+            if (inRoom) {
+                transcript.append(update.delta);
+                followCaption();
+            } else {
+                const follow = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 4;
+                transcript.value += update.delta;
+                if (follow) transcript.scrollTop = transcript.scrollHeight;
+            }
+        } else if (update?.type === 'session.closed') {
+            stop(session, inRoom ? messages.room_stopped : messages.session_closed);
+        } else if (update?.type === 'error') {
+            fail(session, messages[{not_in_room: 'jitsi_join_first', connection_lost: 'connection_lost'}[update.code]]
+                || messages.service_error);
+        }
+    }
+
+    async function requestConnection(session, fields) {
+        const response = await fetch(form.action, {method: 'POST', body: fields, signal: session.abort.signal});
+        const token = await response.json();
+        if (!response.ok || typeof token?.value !== 'string' || !token.value) {
+            fail(session, typeof token?.message === 'string' ? token.message : messages.service_error);
+            return null;
+        }
+        return token;
+    }
+
+    async function connectToJitsi(session, fields) {
+        if (!form.dataset.participant) {
+            fail(session, messages.jitsi_join_first);
+            return;
+        }
+        fields.set('participant', form.dataset.participant);
+        showStatus(messages.jitsi_connecting);
+        session.connectionTimer = setTimeout(() => fail(session, messages.connection_timeout), 30000);
+        try {
+            const token = await requestConnection(session, fields);
+            if (!token || active !== session) return;
+            const socket = new WebSocket(token.url);
+            session.socket = socket;
+            socket.addEventListener('open', () => socket.send(JSON.stringify({token: token.value})));
+            socket.addEventListener('message', ({data}) => receiveTranslation(session, fields.get('language'), data));
+            socket.addEventListener('error', () => fail(session, messages.connection_lost));
+            socket.addEventListener('close', () => fail(session, messages.connection_lost));
+        } catch {
+            fail(session, messages.service_error);
+        }
+    }
+
+    if (!window.isSecureContext || (!tabAvailable && !microphoneAvailable && !jitsiAvailable)) {
         showStatus(window.isSecureContext ? messages.unsupported : messages.https_required);
         return;
     }
 
     if (source) {
-        source.querySelector('[value="tab"]').disabled = !tabAvailable;
-        source.querySelector('[value="microphone"]').disabled = !microphoneAvailable;
-        if (!tabAvailable) source.value = 'microphone';
+        const supported = {jitsi: jitsiAvailable, tab: tabAvailable, microphone: microphoneAvailable};
+        for (const option of source.options) option.disabled = !supported[option.value];
+        if (!supported[source.value]) source.value = Array.from(source.options).find(option => !option.disabled).value;
     }
 
     setCapturing(false);
@@ -76,6 +189,10 @@
         const session = {abort: new AbortController()};
         active = session;
         setCapturing(true);
+        if (source?.value === 'jitsi') {
+            await connectToJitsi(session, fields);
+            return;
+        }
         showStatus(useTab ? messages.tab_permission : messages.permission);
 
         let tabHandle = '';
@@ -128,37 +245,8 @@
             session.peer = peer;
             peer.addTrack(track, session.stream);
             const events = peer.createDataChannel('oai-events');
-            events.addEventListener('open', () => {
-                if (active !== session) return;
-                clearTimeout(session.connectionTimer);
-                if (inRoom) transcript.textContent = '';
-                else transcript.value = '';
-                transcript.lang = fields.get('language');
-                showStatus(listeningMessage);
-            });
-            events.addEventListener('message', ({data}) => {
-                if (active !== session) return;
-                let update;
-                try {
-                    update = JSON.parse(data);
-                } catch {
-                    return;
-                }
-                if (update?.type === 'session.output_transcript.delta' && typeof update.delta === 'string') {
-                    if (inRoom) {
-                        transcript.append(update.delta);
-                        transcript.scrollTo({left: transcript.scrollWidth});
-                    } else {
-                        const follow = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 4;
-                        transcript.value += update.delta;
-                        if (follow) transcript.scrollTop = transcript.scrollHeight;
-                    }
-                } else if (update?.type === 'session.closed') {
-                    stop(session, messages.session_closed);
-                } else if (update?.type === 'error') {
-                    fail(session, messages.service_error);
-                }
-            });
+            events.addEventListener('open', () => translationReady(session, fields.get('language')));
+            events.addEventListener('message', ({data}) => receiveTranslation(session, fields.get('language'), data));
             events.addEventListener('close', () => fail(session, messages.connection_lost));
             events.addEventListener('error', () => fail(session, messages.connection_lost));
 
@@ -179,12 +267,8 @@
             await peer.setLocalDescription(offer);
             if (active !== session) return;
             const signal = session.abort.signal;
-            const tokenResponse = await fetch(form.action, {method: 'POST', body: fields, signal});
-            const token = await tokenResponse.json();
-            if (!tokenResponse.ok || typeof token.value !== 'string' || !token.value) {
-                fail(session, typeof token.message === 'string' ? token.message : messages.service_error);
-                return;
-            }
+            const token = await requestConnection(session, fields);
+            if (!token || active !== session) return;
 
             const answer = await fetch('https://api.openai.com/v1/realtime/translations/calls', {
                 method: 'POST',
@@ -207,6 +291,7 @@
         if (active) stop(active, stoppedMessage);
     });
     window.addEventListener('pagehide', () => {
+        cancelCaptionScroll();
         if (active) stop(active, stoppedMessage);
     });
 })();

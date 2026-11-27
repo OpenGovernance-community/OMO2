@@ -60,6 +60,15 @@ if ($isPost && array_key_exists('room', $_POST)) {
     }
 }
 
+$direct = $isPost && ($_POST['source'] ?? '') === 'jitsi';
+if ($direct && (!$room || !visioDirectTranslationAvailable())) {
+    $respond(503, ['message' => $translate('service_error')]);
+}
+$participant = $_POST['participant'] ?? '';
+if ($direct && (!is_string($participant) || !preg_match('/\A[a-f0-9]{8}\z/D', $participant))) {
+    $respond(422, ['message' => $translate('jitsi_join_first')]);
+}
+
 $translationAccess = visioTranslationAccess($userId, $room);
 $unavailable = '';
 if (isset($translationAccess['error'])) {
@@ -96,7 +105,7 @@ if ($isPost) {
             'OpenAI-Safety-Identifier: ' . $userHash,
         ],
         CURLOPT_POSTFIELDS => json_encode([
-            'expires_after' => ['anchor' => 'created_at', 'seconds' => 30],
+            'expires_after' => ['anchor' => 'created_at', 'seconds' => $direct ? 60 : 30],
             'session' => [
                 'model' => 'gpt-realtime-translate',
                 'audio' => ['output' => ['language' => $language]],
@@ -108,7 +117,13 @@ if ($isPost) {
     $data = is_string($raw) ? json_decode($raw, true) : null;
     $token = $data['value'] ?? null;
     if ($httpStatus >= 200 && $httpStatus < 300 && is_string($token) && $token !== '') {
-        $respond(200, ['value' => $token]);
+        $connection = $direct ? visioDirectTranslationConnection($room, $userId, $participant, $language, $token)
+            : ['value' => $token];
+        if ($connection === null) {
+            error_log('Could not encrypt a Jitsi translation ticket.');
+            $respond(503, ['message' => $translate('service_error')]);
+        }
+        $respond(200, $connection);
     }
 
     error_log('Live translation session failed (OpenAI HTTP ' . $httpStatus . ', cURL ' . curl_errno($request) . ').');

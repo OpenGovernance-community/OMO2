@@ -136,6 +136,47 @@ actuelle à compte organisateur continue à fonctionner pendant cette préparati
 publier. Une même configuration OMO peut servir plusieurs domaines : les liens
 d’invitation gardent le domaine courant et Jitsi utilise une clé commune.
 
+## Traduction directe du son Jitsi
+
+Le pont de la version épinglée sait exporter l’audio de la réunion. Le relais
+reçoit les pistes, les mélange et envoie ce flux à OpenAI pendant la traduction.
+La traduction est disponible une fois admis dans la salle, avec un compte
+autorisé à utiliser les fonctions IA.
+
+Le site OMO2 utilise sa clé OpenAI pour créer un jeton valable une minute.
+Il chiffre ce jeton pour le relais sur le VPS Jitsi, qui l’utilise pour ouvrir
+la session OpenAI. La clé permanente est configurée sur le site OMO2 et doit
+donner accès à `gpt-realtime-translate`.
+
+1. Copier `compose.translation.yaml`, le module
+   `prosody-plugins/mod_omo_translation.lua` et le dossier
+   `docker/jitsi/translation/` dans leurs emplacements correspondants sous
+   `/opt/jitsi/omo-integration/`. Mettre à jour `/opt/jitsi/compose.sh`.
+2. Dans `/opt/jitsi/omo-integration/jwt.env`, ajouter
+   `JITSI_TRANSLATION_BRIDGE_KEY` avec une valeur générée par
+   `openssl rand -hex 32` pour authentifier le pont auprès du relais.
+3. Ajouter cette directive à `/opt/jitsi/config/jicofo/custom-jicofo.conf`,
+   en conservant les réglages déjà présents.
+
+   ```hocon
+   include required(file("/config/omo-translation.conf"))
+   ```
+
+4. Pendant une fenêtre de maintenance, valider la configuration avec
+   `sudo /opt/jitsi/compose.sh config --quiet`, puis lancer
+   `sudo /opt/jitsi/compose.sh up -d --build prosody jicofo jitsi-translation`.
+   La recréation de Prosody et Jicofo coupe les réunions en cours.
+5. Activer la route WebSocket `/omo-translation` dans le bloc Caddy de Jitsi
+   à l’aide de `Caddyfile.omo.snippet`. Valider puis recharger Caddy. Publier
+   la version OMO2 correspondante, puis ouvrir **Configuration du serveur →
+   Visioconférence Jitsi** et activer **Traduire directement le son de Jitsi**
+   (`JITSI_DIRECT_TRANSLATION_ENABLED=true`). Tester à deux.
+
+Au clic sur **Traduire**, Jitsi utilise le pont pour toute la salle. Le
+pair-à-pair redevient disponible après le dernier arrêt, y compris si la
+personne ferme la page ou perd la connexion. Jitsi peut brièvement interrompre
+l’audio ou la vidéo pendant cette bascule.
+
 ## Sécurité et limites
 
 - JWT HS256 de deux heures, lié à une seule salle et signé côté serveur ; nom

@@ -23,7 +23,6 @@
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
-    scroll-behavior: smooth;
 }
 .visio-translation__text:empty::before { content: attr(data-placeholder); color: var(--color-text-light); }
 .visio-translation__status { grid-column: 1 / -1; margin: 0; }
@@ -31,10 +30,6 @@
     .visio-translation { grid-template-columns: auto minmax(0, 1fr); }
     .visio-translation__actions { grid-column: 1 / -1; }
 }
-@media (prefers-reduced-motion: reduce) {
-    .visio-translation__text { scroll-behavior: auto; }
-}
-
 .visio-policies { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem; }
 .visio-icons { display: flex; flex-wrap: wrap; gap: .65rem; }
 .visio-setting { object-fit: contain; opacity: .25; }

@@ -6,6 +6,10 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-27
 
+- Visioconférence. « Son de Jitsi » traduit directement l’audio de la réunion avec un casque. Jitsi passe par le pont vidéo pendant la traduction et peut revenir en pair-à-pair au dernier arrêt. Le site OMO2 garde la clé OpenAI et délivre un jeton temporaire au relais Jitsi.
+
+- Visioconférence. Le texte traduit défile plus lentement et sans à-coups lorsque plusieurs fragments arrivent d’un coup.
+
 - Visioconférence. Une ligne au-dessus de la vidéo affiche les sous-titres traduits avec défilement progressif. On choisit la langue cible et la source audio. Le partage du son de l’onglet permet de traduire la réunion avec un casque et le micro reste disponible comme source.
 
 - Visioconférence. L’en-tête de permissions du navigateur bloque de nouveau l’accès à la caméra pour les groupes concernés, dès l’ouverture de la salle.

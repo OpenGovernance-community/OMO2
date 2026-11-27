@@ -1,0 +1,34 @@
+# Optional overlay installed as /opt/jitsi/omo-integration/compose.translation.yaml.
+services:
+  jitsi-translation:
+    build: "${OMO_JITSI_PLUGIN_DIR:?Set OMO_JITSI_PLUGIN_DIR}/../translation"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    environment:
+      JWT_APP_SECRET: "${JWT_APP_SECRET:?Set JWT_APP_SECRET}"
+      JITSI_TRANSLATION_BRIDGE_KEY: "${JITSI_TRANSLATION_BRIDGE_KEY:?Set JITSI_TRANSLATION_BRIDGE_KEY}"
+      OMO_TRANSLATION_PROSODY_URL: http://prosody:5280/omo-translation
+      XMPP_MUC_DOMAIN: "${XMPP_MUC_DOMAIN:-muc.meet.jitsi}"
+    networks:
+      - meet.jitsi
+      - proxy
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  prosody:
+    volumes:
+      - "${OMO_JITSI_PLUGIN_DIR}/mod_omo_translation.lua:/prosody-plugins-custom/mod_omo_translation.lua:ro"
+    environment:
+      XMPP_MUC_MODULES: token_affiliation,token_lobby_bypass,omo_lobby_autostart,omo_translation
+
+  jicofo:
+    volumes:
+      - "${OMO_JITSI_PLUGIN_DIR}/../translation/jicofo.conf:/config/omo-translation.conf:ro"
+    environment:
+      JITSI_TRANSLATION_BRIDGE_KEY: "${JITSI_TRANSLATION_BRIDGE_KEY:?Set JITSI_TRANSLATION_BRIDGE_KEY}"
