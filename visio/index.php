@@ -84,7 +84,8 @@ $sourceLang = [
     'rate' => ['text' => 'Trop de demandes. Patientez avant de réessayer.', 'context' => 'Video rate limit error'],
     'login_required' => ['text' => 'Reconnectez-vous à OMO2 pour continuer.', 'context' => 'Video session validation error'],
 ];
-$bundle = loadTranslationBundle('visio_page', commonAuthGetTranslationLocale(), $sourceLang);
+$locale = commonAuthGetTranslationLocale();
+$bundle = loadTranslationBundle('visio_page', $locale, $sourceLang);
 $vt = static fn(string $key, array $vars = []): string => translationBundleTranslate($key, $vars, $bundle, $sourceLang);
 $escape = static fn($text): string => htmlspecialchars((string)$text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -182,18 +183,25 @@ $saved = $room && $room->isOwner($userId) && ($_SESSION['visio_saved_room'] ?? '
 if ($saved) unset($_SESSION['visio_saved_room']);
 $messages = ['copied' => $vt('copied'), 'copyFailed' => $vt('copy_failed'), 'ended' => $vt('ended'), 'error' => $vt('video_failed'), 'saved' => $vt('saved')];
 $client = ['messages' => $messages, 'saved' => $saved];
+$translateRoom = null;
 if ($access) {
     // Ancestor policy prevents camera capture even in Jitsi's prejoin/lobby screen.
-    if (!empty($access['settings']['camera_restricted'])) header('Permissions-Policy: caméra=()');
+    if (!empty($access['settings']['camera_restricted'])) header('Permissions-Policy: camera=()');
     $parsedJitsi = parse_url($config['url']);
     $client = ['domain' => $parsedJitsi['host'] . (isset($parsedJitsi['port']) ? ':' . $parsedJitsi['port'] : ''),
         'room' => $room->jitsiRoomName(), 'title' => (string)$room->get('title'), 'access' => $access,
-        'language' => commonAuthGetTranslationLocale(), 'url' => $config['url'],
+        'language' => $locale, 'url' => $config['url'],
         'messages' => $messages, 'saved' => $saved];
+    if ($userId > 0) {
+        require_once dirname(__DIR__) . '/common/visio_translation.php';
+        if (!isset(visioTranslationAccess($userId, $room)['error'])) {
+            $translateRoom = visioTranslationTranslator($locale);
+        }
+    }
 }
 ?>
 <!doctype html>
-<html lang="<?= $escape(commonAuthGetTranslationLocale()) ?>">
+<html lang="<?= $escape($locale) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -210,6 +218,9 @@ if ($access) {
     <script src="<?= $escape($config['url'] . '/external_api.js') ?>" defer></script>
     <?php endif; ?>
     <script src="<?= $escape(commonAssetUrl('/visio/visio.js')) ?>" defer></script>
+    <?php if ($translateRoom): ?>
+    <script src="<?= $escape(commonAssetUrl('/visio/traduction.js')) ?>" defer></script>
+    <?php endif; ?>
     <?php if ($editing && $room && $room->isOwner($userId)): ?><script src="https://code.jquery.com/jquery-3.7.1.min.js"></script><?php endif; ?>
 </head>
 <body class="generic-public-page">
@@ -366,6 +377,27 @@ if ($access) {
     <?php endif; ?>
 </main>
 <?php if ($access): ?>
+<?php if ($translateRoom): ?>
+<form id="visio-translation" class="visio-translation" method="post" action="/visio/traduction.php" data-translation-room>
+    <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
+    <input type="hidden" name="room" value="<?= $escape($code) ?>">
+    <select class="generic-form-control generic-form-control--compact visio-translation__language" name="language" aria-label="<?= $escape($translateRoom('target')) ?>">
+        <?= visioTranslationLanguageOptions($locale, $translateRoom) ?>
+    </select>
+    <div id="translation-text" class="generic-form-control generic-form-control--compact visio-translation__text" role="region" tabindex="0"
+         aria-label="<?= $escape($translateRoom('transcript')) ?>" data-placeholder="<?= $escape($translateRoom('room_placeholder')) ?>" translate="no"></div>
+    <div class="generic-action-row generic-action-row--nowrap visio-translation__actions">
+        <select class="generic-form-control generic-form-control--compact visio-translation__source" name="source" aria-label="<?= $escape($translateRoom('audio_source')) ?>">
+            <option value="tab"><?= $escape($translateRoom('tab_audio')) ?></option>
+            <option value="microphone"><?= $escape($translateRoom('microphone')) ?></option>
+        </select>
+        <button type="submit" class="generic-action-button generic-action-button--compact generic-action-button--main" disabled><?= $escape($translateRoom('room_start')) ?></button>
+        <button type="button" class="generic-action-button generic-action-button--compact" data-translation-stop disabled hidden><?= $escape($translateRoom('stop')) ?></button>
+    </div>
+    <p class="generic-help-text visio-translation__status" role="status" data-translation-status hidden></p>
+</form>
+<script id="visio-translation-messages" type="application/json"><?= visioTranslationClientMessages($translateRoom) ?></script>
+<?php endif; ?>
 <div id="visio-stage"><div id="visio-frame"></div></div>
 <?php endif; ?>
 </body>

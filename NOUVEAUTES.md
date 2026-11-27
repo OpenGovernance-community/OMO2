@@ -6,6 +6,10 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-27
 
+- Visioconférence. Une ligne au-dessus de la vidéo affiche les sous-titres traduits avec défilement progressif. On choisit la langue cible et la source audio. Le partage du son de l’onglet permet de traduire la réunion avec un casque et le micro reste disponible comme source.
+
+- Visioconférence. L’en-tête de permissions du navigateur bloque de nouveau l’accès à la caméra pour les groupes concernés, dès l’ouverture de la salle.
+
 - Visioconférence. La page de test `/visio/traduction.php` utilise le micro pour afficher en direct le texte traduit par OpenAI. La langue parlée est détectée automatiquement et la langue cible se choisit sur la page.
 
 ## 2026-11-26

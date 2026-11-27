@@ -3,62 +3,14 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/shared_functions.php';
 require_once dirname(__DIR__) . '/common/auth.php';
-require_once dirname(__DIR__) . '/common/ai_access.php';
-require_once dirname(__DIR__) . '/common/translation_bundles.php';
+require_once dirname(__DIR__) . '/common/visio_translation.php';
 
 use dbObject\AuthRateLimit;
+use dbObject\VideoRoom;
 
-$sourceLang = [
-    'title' => ['text' => 'Traduction en direct', 'context' => 'Microphone translation test page title'],
-    'login_intro' => ['text' => 'Connectez-vous avec votre compte OMO2 pour tester la traduction en direct.', 'context' => 'Sign in to the microphone translation test page'],
-    'back' => ['text' => 'Retour à la visioconférence', 'context' => 'Link back to the video application'],
-    'intro' => ['text' => 'Choisissez une langue cible, démarrez le micro, puis parlez. Le son est transmis à OpenAI, qui détecte automatiquement la langue parlée.', 'context' => 'Instructions and microphone audio disclosure for live translation'],
-    'target' => ['text' => 'Traduire vers', 'context' => 'Target language selector label'],
-    'start' => ['text' => 'Démarrer le micro', 'context' => 'Start microphone translation button'],
-    'stop' => ['text' => 'Arrêter', 'context' => 'Stop microphone translation button'],
-    'transcript' => ['text' => 'Texte traduit', 'context' => 'Live translated text field label'],
-    'placeholder' => ['text' => 'La traduction s’affichera ici au fil de la parole.', 'context' => 'Empty translated text field placeholder'],
-    'permission' => ['text' => 'Autorisation du micro en attente…', 'context' => 'Waiting for browser microphone permission'],
-    'connecting' => ['text' => 'Connexion au service de traduction…', 'context' => 'Opening the live translation connection'],
-    'listening' => ['text' => 'Micro actif. Vous pouvez parler.', 'context' => 'Live microphone is transmitting audio'],
-    'reconnecting' => ['text' => 'Connexion interrompue. Tentative de rétablissement…', 'context' => 'Temporary live translation connection interruption'],
-    'stopped' => ['text' => 'Micro arrêté.', 'context' => 'Microphone translation was stopped'],
-    'session_closed' => ['text' => 'La session est terminée. Vous pouvez redémarrer le micro.', 'context' => 'Translation service closed the session normally'],
-    'login_required' => ['text' => 'Reconnectez-vous à OMO2 pour démarrer une traduction.', 'context' => 'The signed-in session expired before starting live translation'],
-    'access_denied' => ['text' => 'Votre compte n’a pas accès aux fonctions IA.', 'context' => 'Account does not have AI access for live translation'],
-    'configuration' => ['text' => 'Configurez une clé API OpenAI sur le serveur pour activer ce test.', 'context' => 'OpenAI API configuration is missing for this test'],
-    'csrf' => ['text' => 'Rechargez la page avant de démarrer la traduction.', 'context' => 'Expired translation session request token'],
-    'invalid_language' => ['text' => 'Choisissez une langue de destination proposée.', 'context' => 'Unsupported translation target validation'],
-    'rate_limit' => ['text' => 'La limite de nouvelles sessions est atteinte. Réessayez dans un instant.', 'context' => 'Live translation session creation request rate limit'],
-    'service_denied' => ['text' => 'OpenAI a refusé la session. Vérifiez la clé API et l’accès au modèle de traduction.', 'context' => 'OpenAI rejected live translation credentials or model access'],
-    'service_error' => ['text' => 'Le service de traduction est indisponible. Réessayez dans un instant.', 'context' => 'Live translation service or session setup error'],
-    'connection_lost' => ['text' => 'La connexion au service de traduction a été perdue.', 'context' => 'Live translation connection permanently dropped'],
-    'connection_timeout' => ['text' => 'La connexion au service de traduction a pris trop de temps.', 'context' => 'Live translation connection did not open in time'],
-    'microphone_denied' => ['text' => 'Autorisez l’accès au micro dans votre navigateur, puis réessayez.', 'context' => 'Browser microphone access denied'],
-    'microphone_unavailable' => ['text' => 'Le micro est indisponible. Vérifiez qu’il est branché et accessible.', 'context' => 'Missing or unavailable microphone'],
-    'microphone_ended' => ['text' => 'Le navigateur a interrompu l’accès au micro.', 'context' => 'Microphone track ended unexpectedly'],
-    'https_required' => ['text' => 'Ouvrez la page en HTTPS pour accéder au micro.', 'context' => 'Browser microphone capture needs a secure web origin'],
-    'unsupported' => ['text' => 'Ce navigateur ne prend pas en charge la traduction en direct.', 'context' => 'Missing WebRTC or microphone support'],
-    'no_js' => ['text' => 'Activez JavaScript pour utiliser ce test.', 'context' => 'Live translation requires JavaScript'],
-    'de' => ['text' => 'Allemand', 'context' => 'German target language name'],
-    'en' => ['text' => 'Anglais', 'context' => 'English target language name'],
-    'zh' => ['text' => 'Chinois', 'context' => 'Chinese target language name'],
-    'ko' => ['text' => 'Coréen', 'context' => 'Korean target language name'],
-    'es' => ['text' => 'Espagnol', 'context' => 'Spanish target language name'],
-    'fr' => ['text' => 'Français', 'context' => 'French target language name'],
-    'hi' => ['text' => 'Hindi', 'context' => 'Hindi target language name'],
-    'id' => ['text' => 'Indonésien', 'context' => 'Indonesian target language name'],
-    'it' => ['text' => 'Italien', 'context' => 'Italian target language name'],
-    'ja' => ['text' => 'Japonais', 'context' => 'Japanese target language name'],
-    'pt' => ['text' => 'Portugais', 'context' => 'Portuguese target language name'],
-    'ru' => ['text' => 'Russe', 'context' => 'Russian target language name'],
-    'vi' => ['text' => 'Vietnamien', 'context' => 'Vietnamese target language name'],
-];
 $locale = commonAuthGetTranslationLocale();
-$bundle = loadTranslationBundle('visio_live_translation', $locale, $sourceLang);
-$translate = static fn (string $key): string => t($key, [], $bundle, $sourceLang);
+$translate = visioTranslationTranslator($locale);
 $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$languages = ['de', 'en', 'zh', 'ko', 'es', 'fr', 'hi', 'id', 'it', 'ja', 'pt', 'ru', 'vi'];
 $path = '/visio/traduction.php';
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 $userId = (int)commonGetCurrentUserId();
@@ -99,28 +51,29 @@ if ($isPost && (!is_string($_POST['_csrf'] ?? null) || !hash_equals($csrf, $_POS
     $respond(403, ['message' => $translate('csrf')]);
 }
 
-$organizationId = commonAiContextOrganization($userId);
-$apiKey = commonAiGetProvider() === 'openai' ? commonAiGetApiKey() : commonAiGetLegacyApiKey();
-if ($apiKey === '' && commonAiGetTranscriptionProvider() === 'openai') {
-    $apiKey = commonAiGetTranscriptionApiKey();
+$room = null;
+if ($isPost && array_key_exists('room', $_POST)) {
+    $code = $_POST['room'];
+    $room = is_string($code) ? VideoRoom::findByInvitation($code) : null;
+    if (!$room || !$room->hasValidContribution()) {
+        $respond(403, ['message' => $translate('room_unavailable')]);
+    }
 }
+
+$translationAccess = visioTranslationAccess($userId, $room);
 $unavailable = '';
-$unavailableStatus = 403;
-if (!commonAiOrganizationAllows($organizationId)) {
-    $unavailable = commonAiOrganizationBlockedMessage();
-} elseif (!patreonUserCanUseAi($userId, $organizationId)) {
-    $unavailable = $translate('access_denied');
-} elseif ($apiKey === '' || !function_exists('curl_init')) {
-    $unavailable = $translate('configuration');
-    $unavailableStatus = 503;
+if (isset($translationAccess['error'])) {
+    $unavailable = $translationAccess['error'] === 'organization_blocked'
+        ? commonAiOrganizationBlockedMessage()
+        : $translate($translationAccess['error']);
 }
 
 if ($isPost) {
     if ($unavailable !== '') {
-        $respond($unavailableStatus, ['message' => $unavailable]);
+        $respond($translationAccess['status'], ['message' => $unavailable]);
     }
     $language = $_POST['language'] ?? '';
-    if (!in_array($language, $languages, true)) {
+    if (!in_array($language, VISIO_TRANSLATION_LANGUAGES, true)) {
         $respond(422, ['message' => $translate('invalid_language')]);
     }
 
@@ -138,7 +91,7 @@ if ($isPost) {
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT => 15,
         CURLOPT_HTTPHEADER => [
-            'Authorization: Bearer ' . $apiKey,
+            'Authorization: Bearer ' . $translationAccess['key'],
             'Content-Type: application/json',
             'OpenAI-Safety-Identifier: ' . $userHash,
         ],
@@ -166,13 +119,6 @@ if ($isPost) {
     $respond(502, ['message' => $translate($messageKey)]);
 }
 
-$messages = [];
-foreach (['permission', 'connecting', 'listening', 'reconnecting', 'stopped', 'session_closed',
-    'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
-    'microphone_ended', 'https_required', 'unsupported'] as $key) {
-    $messages[$key] = $translate($key);
-}
-$defaultLanguage = explode('-', $locale)[0] === 'en' ? 'fr' : 'en';
 ?>
 <!doctype html>
 <html lang="<?= $escape($locale) ?>">
@@ -206,9 +152,7 @@ $defaultLanguage = explode('-', $locale)[0] === 'en' ? 'fr' : 'en';
                 <div class="generic-form-field">
                     <label class="generic-form-label" for="translation-language"><?= $escape($translate('target')) ?></label>
                     <select id="translation-language" class="generic-form-control" name="language">
-                        <?php foreach ($languages as $language): ?>
-                            <option value="<?= $escape($language) ?>"<?= $language === $defaultLanguage ? ' selected' : '' ?>><?= $escape($translate($language)) ?></option>
-                        <?php endforeach; ?>
+                        <?= visioTranslationLanguageOptions($locale, $translate) ?>
                     </select>
                 </div>
                 <div class="generic-action-row generic-action-row--start">
@@ -222,7 +166,7 @@ $defaultLanguage = explode('-', $locale)[0] === 'en' ? 'fr' : 'en';
                     <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" readonly></textarea>
                 </div>
             </form>
-            <script id="visio-translation-messages" type="application/json"><?= json_encode($messages, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+            <script id="visio-translation-messages" type="application/json"><?= visioTranslationClientMessages($translate) ?></script>
         <?php endif; ?>
     </section>
 </main>

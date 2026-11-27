@@ -20,6 +20,7 @@
     const stage = document.getElementById('visio-stage');
     const frame = document.getElementById('visio-frame');
     const shell = document.querySelector('main');
+    const translation = document.getElementById('visio-translation');
     let pendingVideoLayout = false;
     const resizeVideo = () => {
         pendingVideoLayout = false;
@@ -48,7 +49,9 @@
     };
     window.addEventListener('scroll', scheduleVideoLayout, {passive: true});
     window.addEventListener('resize', scheduleVideoLayout);
-    new ResizeObserver(scheduleVideoLayout).observe(shell);
+    const layoutObserver = new ResizeObserver(scheduleVideoLayout);
+    layoutObserver.observe(shell);
+    if (translation) layoutObserver.observe(translation);
     resizeVideo();
     document.querySelector('[data-visio-copy]')?.addEventListener('click', async () => {
         try {
@@ -86,8 +89,13 @@
             if (event.role === 'moderator' && config.access.moderator) api.executeCommand('subject', config.title);
         });
         api.addListener('readyToClose', () => {
+            if (translation) {
+                translation.querySelector('[data-translation-stop]').click();
+                translation.hidden = true;
+            }
             api.dispose();
             stage.hidden = true;
+            layoutObserver.disconnect();
             window.removeEventListener('scroll', scheduleVideoLayout);
             window.removeEventListener('resize', scheduleVideoLayout);
             setStatus(config.messages.ended);
