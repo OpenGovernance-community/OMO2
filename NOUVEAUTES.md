@@ -4,6 +4,10 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-11-27
+
+- Visioconférence. La page de test `/visio/traduction.php` utilise le micro pour afficher en direct le texte traduit par OpenAI. La langue parlée est détectée automatiquement et la langue cible se choisit sur la page.
+
 ## 2026-11-26
 
 - Dans les scrutins, le menu « ... » des propositions retrouve l’action « Détails » pour modifier la description, le lien ou le créneau selon les champs activés.
