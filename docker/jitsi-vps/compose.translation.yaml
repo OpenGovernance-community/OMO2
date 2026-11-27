@@ -24,6 +24,7 @@ services:
   prosody:
     volumes:
       - "${OMO_JITSI_PLUGIN_DIR}/mod_omo_translation.lua:/prosody-plugins-custom/mod_omo_translation.lua:ro"
+      - "${OMO_JITSI_PLUGIN_DIR}/../translation/prosody-permissions.cfg.lua:/config/conf.d/omo-translation.cfg.lua:ro"
     environment:
       XMPP_MUC_MODULES: token_affiliation,token_lobby_bypass,omo_lobby_autostart,omo_translation
 

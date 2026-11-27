@@ -143,6 +143,10 @@ reçoit les pistes, les mélange et envoie ce flux à OpenAI pendant la traducti
 La traduction est disponible une fois admis dans la salle, avec un compte
 autorisé à utiliser les fonctions IA.
 
+Jitsi annonce la transcription quand le pont ouvre le flux vers le relais.
+OpenAI reconnaît la parole et produit le texte traduit. Les permissions de la
+salle retirent la proposition d’enregistrer de cette annonce.
+
 Le site OMO2 utilise sa clé OpenAI pour créer un jeton valable une minute.
 Il chiffre ce jeton pour le relais sur le VPS Jitsi, qui l’utilise pour ouvrir
 la session OpenAI. La clé permanente est configurée sur le site OMO2 et doit

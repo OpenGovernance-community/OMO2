@@ -6,6 +6,10 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-27
 
+- Visioconférence. Après l’arrêt de la traduction, le bouton « Copier » récupère tout le texte traduit pour le coller dans un procès-verbal ou un autre document.
+
+- Visioconférence. Au démarrage de la traduction directe, Jitsi annonce la transcription sans proposer d’enregistrer la réunion.
+
 - Visioconférence. « Son de Jitsi » traduit directement l’audio de la réunion avec un casque. Jitsi passe par le pont vidéo pendant la traduction et peut revenir en pair-à-pair au dernier arrêt. Le site OMO2 garde la clé OpenAI et délivre un jeton temporaire au relais, installé sur le VPS Jitsi.
 
 - Visioconférence. Le texte traduit défile plus lentement et sans à-coups lorsque plusieurs fragments arrivent d’un coup.

@@ -8,6 +8,7 @@
     const source = form.elements.namedItem('source');
     const startButton = form.querySelector('button[type="submit"]');
     const stopButton = form.querySelector('[data-translation-stop]');
+    const copyButton = form.querySelector('[data-translation-copy]');
     const status = form.querySelector('[data-translation-status]');
     const transcript = document.getElementById('translation-text');
     const media = navigator.mediaDevices;
@@ -61,6 +62,14 @@
         status.hidden = message === '';
     }
 
+    function notify(message, type) {
+        if (typeof window.commonNotify === 'function') {
+            window.commonNotify(message, type);
+        } else {
+            showStatus(message);
+        }
+    }
+
     function stop(session, message = '') {
         if (active !== session) return;
         active = null;
@@ -77,16 +86,17 @@
     function fail(session, message) {
         if (active !== session) return;
         stop(session);
-        if (typeof window.commonNotify === 'function') {
-            window.commonNotify(message, 'error');
-        } else {
-            showStatus(message);
-        }
+        notify(message, 'error');
+    }
+
+    function readTranscript() {
+        return inRoom ? transcript.textContent : transcript.value;
     }
 
     function setCapturing(capturing) {
         startButton.disabled = capturing;
         stopButton.disabled = !capturing;
+        copyButton.hidden = capturing || readTranscript().trim() === '';
         language.disabled = capturing;
         if (source) source.disabled = capturing;
         if (inRoom) {
@@ -289,6 +299,17 @@
 
     stopButton.addEventListener('click', () => {
         if (active) stop(active, stoppedMessage);
+    });
+    copyButton.addEventListener('click', async () => {
+        const text = readTranscript();
+        if (active || text.trim() === '') return;
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            notify(messages.transcript_copy_failed, 'error');
+            return;
+        }
+        notify(messages.transcript_copied, 'success');
     });
     window.addEventListener('pagehide', () => {
         cancelCaptionScroll();

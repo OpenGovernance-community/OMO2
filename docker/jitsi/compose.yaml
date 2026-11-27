@@ -85,6 +85,7 @@ services:
     volumes:
       - ../jitsi-vps/prosody-plugins/mod_omo_lobby_autostart.lua:/prosody-plugins-custom/mod_omo_lobby_autostart.lua:ro
       - ../jitsi-vps/prosody-plugins/mod_omo_translation.lua:/prosody-plugins-custom/mod_omo_translation.lua:ro
+      - ./translation/prosody-permissions.cfg.lua:/config/conf.d/omo-translation.cfg.lua:ro
     networks:
       jitsi:
         aliases:

@@ -173,6 +173,7 @@ if ($isPost) {
                 <div class="generic-action-row generic-action-row--start">
                     <button type="submit" class="generic-action-button generic-action-button--main" disabled><?= $escape($translate('start')) ?></button>
                     <button type="button" class="generic-action-button" data-translation-stop disabled><?= $escape($translate('stop')) ?></button>
+                    <button type="button" class="generic-action-button" data-translation-copy hidden><?= $escape($translate('copy_transcript')) ?></button>
                 </div>
                 <p class="generic-help-text" role="status" data-translation-status hidden></p>
                 <noscript><p class="generic-help-text"><?= $escape($translate('no_js')) ?></p></noscript>

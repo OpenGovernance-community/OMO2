@@ -388,7 +388,7 @@ if ($access) {
     </select>
     <div id="translation-text" class="generic-form-control generic-form-control--compact visio-translation__text" role="region" tabindex="0"
          aria-label="<?= $escape($translateRoom('transcript')) ?>" data-placeholder="<?= $escape($translateRoom('room_placeholder')) ?>" translate="no"></div>
-    <div class="generic-action-row generic-action-row--nowrap visio-translation__actions">
+    <div class="generic-action-row visio-translation__actions">
         <select class="generic-form-control generic-form-control--compact visio-translation__source" name="source" aria-label="<?= $escape($translateRoom('audio_source')) ?>">
             <?php if ($translateDirect): ?>
             <option value="jitsi"><?= $escape($translateRoom('jitsi_audio')) ?></option>
@@ -398,6 +398,7 @@ if ($access) {
         </select>
         <button type="submit" class="generic-action-button generic-action-button--compact generic-action-button--main" disabled><?= $escape($translateRoom('room_start')) ?></button>
         <button type="button" class="generic-action-button generic-action-button--compact" data-translation-stop disabled hidden><?= $escape($translateRoom('stop')) ?></button>
+        <button type="button" class="generic-action-button generic-action-button--compact" data-translation-copy hidden><?= $escape($translateRoom('copy_transcript')) ?></button>
     </div>
     <p class="generic-help-text visio-translation__status" role="status" data-translation-status hidden></p>
 </form>

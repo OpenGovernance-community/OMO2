@@ -20,6 +20,9 @@ function visioTranslationTranslator(string $locale): Closure
         'start' => ['text' => 'Démarrer le micro', 'context' => 'Start microphone translation button'],
         'stop' => ['text' => 'Arrêter', 'context' => 'Stop microphone translation button'],
         'transcript' => ['text' => 'Texte traduit', 'context' => 'Live translated text field label'],
+        'copy_transcript' => ['text' => 'Copier', 'context' => 'Copy the complete translated text to the clipboard after stopping translation'],
+        'transcript_copied' => ['text' => 'Texte traduit copié.', 'context' => 'The translated text has been copied to the clipboard'],
+        'transcript_copy_failed' => ['text' => 'Impossible de copier le texte traduit.', 'context' => 'The browser did not allow copying the translated text'],
         'placeholder' => ['text' => 'La traduction s’affichera ici au fil de la parole.', 'context' => 'Empty translated text field placeholder'],
         'permission' => ['text' => 'Autorisation du micro en attente…', 'context' => 'Waiting for browser microphone permission'],
         'connecting' => ['text' => 'Connexion au service de traduction…', 'context' => 'Opening the live translation connection'],
@@ -92,7 +95,8 @@ function visioTranslationClientMessages(Closure $translate): string
     foreach (['permission', 'connecting', 'listening', 'reconnecting', 'stopped', 'session_closed',
         'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
         'microphone_ended', 'https_required', 'unsupported', 'tab_permission', 'tab_required', 'tab_ended',
-        'room_listening', 'room_stopped', 'jitsi_connecting', 'jitsi_join_first'] as $key) {
+        'room_listening', 'room_stopped', 'jitsi_connecting', 'jitsi_join_first',
+        'transcript_copied', 'transcript_copy_failed'] as $key) {
         $messages[$key] = $translate($key);
     }
     return json_encode($messages, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
