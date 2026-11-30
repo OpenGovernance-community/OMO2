@@ -15,6 +15,7 @@
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
     const encoder = new TextEncoder();
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
     let active = null;
 
     function showStatus(message = '') {
@@ -76,7 +77,7 @@
                     count += 1;
                 }
                 const body = formData('publish', {
-                    id: session.id, sequence: session.sequence, text: fragment, context: session.previous,
+                    id: session.id, sequence: session.sequence, text: fragment, context: session.previous.join('\n'),
                 });
                 let result;
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -92,7 +93,9 @@
                 if (active !== session) return;
                 session.lastContact = Date.now();
                 session.queue.splice(0, count);
-                session.previous = fragment;
+                session.previous.push(fragment);
+                if (session.previous.length > 3) session.previous.shift();
+                while (encoder.encode(session.previous.join('\n')).length > 2400) session.previous.shift();
                 session.sequence += 1;
                 text.append([result.translations]);
             }
@@ -125,6 +128,23 @@
             void stop(session, labels.connection_lost);
         }
         return done;
+    }
+
+    function commitAtPause(session) {
+        const now = performance.now();
+        const elapsed = now - session.lastCommit;
+        const analysis = session.analysis;
+        if (analysis?.context.state === 'running' && typeof analysis.analyser.getFloatTimeDomainData === 'function') {
+            const {analyser, samples} = analysis;
+            analyser.getFloatTimeDomainData(samples);
+            let power = 0;
+            for (const amplitude of samples) power += amplitude * amplitude;
+            if (power / samples.length >= 0.008 ** 2) session.lastSpeech = now;
+        }
+
+        // A quiet interval is a better place to commit. Bound the wait during continuous speech.
+        const pause = elapsed >= 900 && session.lastSpeech > session.lastCommit && now - session.lastSpeech >= 350;
+        if (pause || elapsed >= 4000) void commitAudio(session);
     }
 
     function receiveTranscription(session, data) {
@@ -162,6 +182,8 @@
         clearTimeout(session.disconnectTimer);
         clearInterval(session.audioTimer);
         clearInterval(session.heartbeat);
+        const context = session.analysis?.context;
+        if (context && context.state !== 'closed') void context.close().catch(() => {});
     }
 
     async function stop(session, error = '') {
@@ -210,7 +232,7 @@
         session.ready = true;
         session.lastCommit = performance.now();
         session.lastContact = Date.now();
-        session.audioTimer = setInterval(() => commitAudio(session), 2500);
+        session.audioTimer = setInterval(() => commitAtPause(session), 100);
         session.heartbeat = setInterval(() => renew(session), 25000);
         showStatus(labels.listening);
     }
@@ -275,10 +297,20 @@
             showStatus(labels.targets_required);
             return;
         }
-        const session = {abort: new AbortController(), queue: [], sequence: 1, previous: ''};
+        const session = {abort: new AbortController(), queue: [], sequence: 1, previous: [], lastSpeech: 0};
         active = session;
         setCapturing(true);
         showStatus(labels.permission);
+        if (AudioContext) {
+            try {
+                const context = new AudioContext();
+                const analyser = context.createAnalyser();
+                session.analysis = {context, analyser, samples: new Float32Array(analyser.fftSize)};
+                void context.resume().catch(() => {});
+            } catch {
+                // Capture and the timed commit still work without an audio analyser.
+            }
+        }
         let stream;
         try {
             stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}});
@@ -293,6 +325,13 @@
             return;
         }
         session.stream = stream;
+        if (session.analysis) {
+            try {
+                session.analysis.context.createMediaStreamSource(stream).connect(session.analysis.analyser);
+            } catch {
+                // A missing input level leaves the timed commit available.
+            }
+        }
         const track = stream.getAudioTracks()[0];
         if (!track) {
             void stop(session, labels.microphone_unavailable);
