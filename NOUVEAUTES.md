@@ -6,6 +6,10 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. Le code QR de traduction est conservé dans l’onglet après un rechargement. Les lecteurs reprennent au même endroit quand l’hôte redémarre le micro.
+
+- Visioconférence. Les sous-titres en direct rétablissent certains espaces manquants entre les mots en français, sur la page hôte et dans le lecteur QR.
+
 - Visioconférence. Un seul micro alimente les traductions Realtime en parallèle. Chaque langue reçoit ses sous-titres directement et peut rester silencieuse pour les passages déjà prononcés dans cette langue. La page hôte affiche aussi la transcription originale.
 
 - Visioconférence. La traduction en direct retire les reprises de contexte confirmées par la transcription et conserve les répétitions réellement prononcées.

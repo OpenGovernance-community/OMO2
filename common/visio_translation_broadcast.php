@@ -30,16 +30,19 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
         return [429, ['message' => $translate('rate_limit')]];
     }
 
-    require_once __DIR__ . '/qr/image.php';
-    $token = visioBase64Url(random_bytes(32));
-    $url = appBuildAbsoluteUrl(VISIO_TRANSLATION_READER . '#' . $token);
-    $qr = commonQrPngDataUrl($url);
-
     if (($input['continuous'] ?? '') === '1') {
         [$status, $secrets] = visioRealtimeTranslationSecrets($languages, $access['key'], $userHash);
         if ($secrets === null) return visioTranslationOpenAiError($status, $translate);
-        $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $token, true);
-        return [200, ['id' => (int)$share->getId(), 'url' => $url, 'qr' => $qr, 'secrets' => $secrets]];
+        $resumeToken = $input['resume_token'] ?? null;
+        // A client that sends this field includes the generation in subsequent requests.
+        $resumable = is_string($resumeToken);
+        $share = $resumable && preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $resumeToken)
+            ? VideoTranslation::resumeForOwner($userId, $organizationId, $languages, $resumeToken) : null;
+        if ($share === null) {
+            $resumeToken = visioBase64Url(random_bytes(32));
+            $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $resumeToken, true, $resumable);
+        }
+        return [200, visioTranslationShareDetails($share, $resumeToken) + ['secrets' => $secrets]];
     }
 
     // Hosts with the previous version of the page may still start and finish a broadcast.
@@ -58,8 +61,23 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
         return visioTranslationOpenAiError($status, $translate);
     }
 
+    $token = visioBase64Url(random_bytes(32));
     $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $token);
-    return [200, ['id' => (int)$share->getId(), 'url' => $url, 'qr' => $qr, 'value' => $data['value']]];
+    return [200, visioTranslationShareDetails($share, $token) + ['value' => $data['value']]];
+}
+
+function visioTranslationShareDetails(VideoTranslation $share, string $token): array
+{
+    require_once __DIR__ . '/qr/image.php';
+    $url = appBuildAbsoluteUrl(VISIO_TRANSLATION_READER . '#' . $token);
+    return [
+        'id' => (int)$share->getId(),
+        'url' => $url,
+        'qr' => commonQrPngDataUrl($url),
+        'expiresAt' => $share->get('expires_at')->getTimestamp(),
+        'generation' => (int)$share->get('generation'),
+        'sequence' => (int)$share->get('last_sequence') + 1,
+    ];
 }
 
 function visioRealtimeTranslationSecrets(array $languages, string $apiKey, string $userHash): array
@@ -102,6 +120,8 @@ function visioUpdateTranslationBroadcast(array $input, int $userId, Closure $tra
     $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $share = $id === false ? null : VideoTranslation::findForOwner($id, $userId);
     if ($share === null) return [404, ['message' => $translate('reader_unavailable')]];
+    $generation = filter_var($input['generation'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if ($generation !== (int)$share->get('generation')) return [409, ['message' => $translate('share_inactive')]];
 
     if ($input['broadcast'] === 'stop') {
         $share->endBroadcast();

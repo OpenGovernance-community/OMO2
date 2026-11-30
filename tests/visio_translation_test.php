@@ -127,8 +127,38 @@ try {
     $page = VideoTranslation::readForGuest($continuousToken, 0);
     translationCheck($page['continuous'] && $page['chunks'] === $deltas, 'A late reader receives the exact deltas in order.');
     $page = VideoTranslation::readForGuest($continuousToken, 1);
-    translationCheck($page['previous'] === null && $page['chunks'] === array_slice($deltas, 1),
-        'Realtime deltas append without a revision to earlier text.');
+    translationCheck(!$page['resumable'] && $page['previous'] === null && $page['chunks'] === array_slice($deltas, 1),
+        'Older Realtime broadcasts stay compatible.');
+
+    $resumeToken = visioBase64Url(random_bytes(32));
+    $languages = ['fr', 'de'];
+    $initial = VideoTranslation::createForOwner($ownerId, 0, $languages, $resumeToken, true, true);
+    $initialId = (int)$initial->getId();
+    $expiry = $initial->get('expires_at')->getTimestamp();
+    translationCheck((int)$initial->get('generation') === 1, 'A resumable broadcast starts with its own writer generation.');
+    translationCheck($initial->append(1, ['de' => 'Hallo.']) === ['de' => 'Hallo.'], 'Append before reloading.');
+    $initial->endBroadcast();
+    $page = VideoTranslation::readForGuest($resumeToken, 1);
+    translationCheck(!$page['active'] && $page['resumable'], 'A reader can wait when the host pauses.');
+    translationCheck(VideoTranslation::resumeForOwner($ownerId + 1, 0, $languages, $resumeToken) === null
+        && VideoTranslation::resumeForOwner($ownerId, 1, $languages, $resumeToken) === null
+        && VideoTranslation::resumeForOwner($ownerId, 0, ['it'], $resumeToken) === null,
+        'A reader token cannot resume a different account, organization or set of languages.');
+
+    $resumed = VideoTranslation::resumeForOwner($ownerId, 0, $languages, $resumeToken);
+    translationCheck($resumed !== null && (int)$resumed->getId() === $initialId && $resumed->isActive()
+        && (int)$resumed->get('generation') === 2 && (int)$resumed->get('last_sequence') === 1
+        && $resumed->get('expires_at')->getTimestamp() === $expiry, 'Resume the same reader link and cursor with a new writer.');
+    $initial->endBroadcast();
+    translationCheck($initial->append(1, ['de' => 'Früherer Ausschnitt']) === null
+        && $initial->append(2, ['de' => 'Früherer Ausschnitt']) === null, 'A stale writer cannot publish or retry after a reload.');
+    translationCheck($resumed->append(2, ['de' => ' Guten Abend.']) === ['de' => ' Guten Abend.'], 'Append after reloading.');
+    $page = VideoTranslation::readForGuest($resumeToken, 1);
+    translationCheck($page['active'] && $page['chunks'] === [['de' => ' Guten Abend.']],
+        'Continue from the same cursor even after a delayed stop from the old page.');
+    $resumed->set('expires_at', new DateTimeImmutable('-1 minute', new DateTimeZone('UTC')));
+    translationCheck(!empty($resumed->save()['status'])
+        && VideoTranslation::resumeForOwner($ownerId, 0, $languages, $resumeToken) === null, 'An expired link cannot be resumed.');
     echo "OK visio translation\n";
 } finally {
     $pdo->rollBack();

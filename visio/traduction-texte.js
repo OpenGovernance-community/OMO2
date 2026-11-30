@@ -1,6 +1,26 @@
 (() => {
     'use strict';
 
+    // Match common French word pairs in the assembled text. A delta can end inside a word.
+    const wordCharacters = String.raw`\p{L}\p{M}\p{N}_@/-`;
+    const frenchNouns = [
+        'chose', 'expression', 'formule', 'idée', 'manière', 'méthode', 'personne',
+        'phrase', 'proposition', 'question', 'raison', 'réponse', 'solution', 'texte',
+    ].join('|');
+    const frenchInfinitives = [
+        'avoir', 'choisir', 'comprendre', 'demander', 'dire', 'donner', 'expliquer', 'faire',
+        'lire', 'mettre', 'montrer', 'obtenir', 'prendre', 'préparer', 'présenter', 'proposer',
+        'reconnaître', 'retrouver', 'trouver', 'utiliser', 'vérifier', 'voir',
+    ].join('|');
+    const frenchAttachedRelative = new RegExp(
+        String.raw`(^|[^${wordCharacters}])(?:[\p{L}\p{M}]+ment|(?:${frenchNouns})s?)`
+        + `(?=qu(?:['’]|[ei](?![${wordCharacters}])))`, 'giu',
+    );
+    const frenchAttachedArticle = new RegExp(
+        `(^|[^${wordCharacters}])(?:${frenchInfinitives})`
+        + `(?=l['’]|(?:la|les?|une?|des)(?![${wordCharacters}]))`, 'giu',
+    );
+
     function atEnd(field) {
         return field.scrollHeight - field.clientHeight - field.scrollTop <= 4;
     }
@@ -21,14 +41,22 @@
     window.visioTranslationText = (language, transcript, labels) => {
         const channels = new Map();
         let displayed = '';
-        let separator = ' ';
+        let continuous = false;
+
+        function displayedText() {
+            const value = channels.get(displayed).fragments.filter(Boolean).join(continuous ? '' : ' ');
+            if (continuous && displayed === 'fr') {
+                return value.replace(frenchAttachedRelative, '$& ').replace(frenchAttachedArticle, '$& ');
+            }
+            return value;
+        }
 
         function showLanguage() {
             if (displayed) channels.get(displayed).scroll = atEnd(transcript) ? null : transcript.scrollTop;
             displayed = language.value;
             const channel = channels.get(displayed);
             transcript.lang = displayed;
-            transcript.value = channel.fragments.filter(Boolean).join(separator);
+            transcript.value = displayedText();
             transcript.scrollTop = channel.scroll ?? transcript.scrollHeight;
         }
 
@@ -42,10 +70,10 @@
         language.addEventListener('change', showLanguage);
 
         return {
-            setLanguages(codes, continuous = false) {
+            setLanguages(codes, continuousStream = false) {
                 channels.clear();
                 displayed = '';
-                separator = continuous ? '' : ' ';
+                continuous = continuousStream;
                 const options = codes.map(code => {
                     channels.set(code, {fragments: [], scroll: null});
                     const option = new Option(labels[code] || code, code);
@@ -65,7 +93,7 @@
                 if (chunks.length === 0) return;
                 if (sequence > 1 && previous) setFragment(sequence - 1, previous);
                 chunks.forEach((chunk, index) => setFragment(sequence + index, chunk));
-                updateTranscript(transcript, channels.get(displayed).fragments.filter(Boolean).join(separator));
+                updateTranscript(transcript, displayedText());
             },
             setSize(size) {
                 const follow = atEnd(transcript);

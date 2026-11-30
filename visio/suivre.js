@@ -86,9 +86,9 @@
             }
             text.update(after + 1, stream.chunks, stream.previous);
             after = stream.after;
-            done = !stream.active && !stream.more;
-            delay = stream.more ? 0 : delay;
-            showStatus(stream.active ? labels.reader_live : labels.reader_ended);
+            done = !stream.active && !stream.more && !stream.resumable;
+            delay = stream.more ? 0 : stream.active ? 1000 : 3000;
+            showStatus(stream.active ? labels.reader_live : stream.resumable ? labels.reader_paused : labels.reader_ended);
         } catch {
             showStatus(labels.reader_reconnecting);
             delay = 3000;

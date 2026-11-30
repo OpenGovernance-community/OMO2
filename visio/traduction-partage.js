@@ -7,6 +7,7 @@
     const startButton = form.querySelector('button[type="submit"]');
     const stopButton = form.querySelector('[data-translation-stop]');
     const copyButton = form.querySelector('[data-translation-copy]');
+    const newLinkButton = form.querySelector('[data-translation-new-link]');
     const sharePanel = form.querySelector('[data-translation-share]');
     const link = form.querySelector('[data-translation-share-link]');
     const qr = sharePanel.querySelector('img');
@@ -15,6 +16,9 @@
     const original = document.getElementById('translation-original');
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
+    const shareStorageKey = form.dataset.translationStorageKey;
+    let savedShare = null;
+    let shareExpiryTimer;
     let active = null;
 
     function showStatus(message = '') {
@@ -30,14 +34,54 @@
     function setCapturing(capturing) {
         form.querySelector('fieldset').disabled = capturing;
         startButton.disabled = capturing;
+        newLinkButton.disabled = capturing;
         stopButton.disabled = !capturing;
         copyButton.hidden = capturing || transcript.value.trim() === '';
     }
 
-    function formData(action, fields) {
+    function setShare(share) {
+        savedShare = share;
+        clearTimeout(shareExpiryTimer);
+        try {
+            if (share) sessionStorage.setItem(shareStorageKey, JSON.stringify(share));
+            else sessionStorage.removeItem(shareStorageKey);
+        } catch {
+            // Storage may be disabled. The current page can still share a link.
+        }
+        sharePanel.hidden = !share;
+        if (!share) return;
+
+        link.href = share.url;
+        qr.hidden = !share.qr;
+        if (share.qr) qr.src = share.qr;
+        shareExpiryTimer = setTimeout(() => setShare(null), Math.max(0, share.expiresAt * 1000 - Date.now()));
+    }
+
+    function restoreShare() {
+        let share = null;
+        try {
+            const cached = JSON.parse(sessionStorage.getItem(shareStorageKey));
+            if (Number.isFinite(cached?.expiresAt) && cached.expiresAt * 1000 > Date.now() && Array.isArray(cached.languages)) {
+                const url = new URL(cached.url, location.href);
+                if (url.origin === location.origin && url.pathname === '/visio/suivre.php'
+                    && /^[A-Za-z0-9_-]{43}$/.test(url.hash.slice(1))) share = cached;
+            }
+        } catch {
+            // Ignore unavailable or unusable storage.
+        }
+        if (share) {
+            for (const checkbox of form.querySelectorAll('input[name="languages[]"]')) {
+                checkbox.checked = share.languages.includes(checkbox.value);
+            }
+        }
+        setShare(share);
+    }
+
+    function formData(action, session, fields) {
         return new URLSearchParams({
             _csrf: form.elements._csrf.value,
             broadcast: action,
+            ...(session ? {id: session.id, generation: session.generation} : {}),
             ...fields,
         });
     }
@@ -64,8 +108,8 @@
                     if (delta.length < pending.length) session.pending[code] = pending.slice(delta.length);
                     else delete session.pending[code];
                 }
-                const body = formData('publish', {
-                    id: session.id, sequence: session.sequence, translations: JSON.stringify(batch),
+                const body = formData('publish', session, {
+                    sequence: session.sequence, translations: JSON.stringify(batch),
                 });
                 let result;
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -112,7 +156,8 @@
         } else if (session.ready && typeof event.delta === 'string' && event.delta !== '') {
             if (event.type === 'session.output_transcript.delta') {
                 const {code} = channel;
-                session.pending[code] = (session.pending[code] || '') + event.delta;
+                const space = session.resumeLanguages?.delete(code) && !/^\s/u.test(event.delta) ? ' ' : '';
+                session.pending[code] = (session.pending[code] || '') + space + event.delta;
             } else if (event.type === 'session.input_transcript.delta' && channel.source) {
                 window.visioUpdateTranscript(original, original.value + event.delta);
             }
@@ -138,7 +183,7 @@
 
     async function renew(session) {
         try {
-            await post(formData('keepalive', {id: session.id}), AbortSignal.any([session.abort.signal, AbortSignal.timeout(8000)]));
+            await post(formData('keepalive', session), AbortSignal.any([session.abort.signal, AbortSignal.timeout(8000)]));
             session.lastContact = Date.now();
         } catch (error) {
             if (active === session && (error.retryable === false || Date.now() - session.lastContact >= 110000)) {
@@ -180,7 +225,7 @@
         session.abort.abort();
         if (session.id) {
             try {
-                await post(formData('stop', {id: session.id}), AbortSignal.timeout(4000), true);
+                await post(formData('stop', session), AbortSignal.timeout(4000), true);
             } catch {
                 session.failure ||= labels.connection_lost;
             }
@@ -192,12 +237,8 @@
         if (session.failure) notify(session.failure, 'error');
     }
 
-    function startBroadcast(session, share, languages, track) {
+    function startBroadcast(session, languages, track) {
         clearTimeout(session.connectionTimer);
-        link.href = share.url;
-        qr.hidden = !share.qr;
-        if (share.qr) qr.src = share.qr;
-        sharePanel.hidden = false;
         output.hidden = false;
         original.value = '';
         text.setLanguages(languages, true);
@@ -265,15 +306,21 @@
         }
     }
 
-    async function connect(session, track, languages) {
-        const fields = formData('start', {continuous: '1'});
+    async function connect(session, track, languages, resumeToken) {
+        const fields = formData('start', null, {continuous: '1', resume_token: resumeToken});
         for (const code of languages) fields.append('languages[]', code);
         const share = await post(fields, session.abort.signal);
         session.id = share.id;
+        session.generation = share.generation;
+        session.sequence = share.sequence;
         if (active !== session || session.stopping) return;
         if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
+        if (session.sequence > 1) session.resumeLanguages = new Set(languages);
+        // The QR encoder can choose a different mask for the same link.
+        const cachedQr = savedShare?.url === share.url ? savedShare.qr : null;
+        setShare({url: share.url, qr: cachedQr ?? share.qr, expiresAt: share.expiresAt, languages});
         await Promise.all(languages.map((code, index) => connectChannel(session, track, code, share.secrets[code], index === 0)));
-        if (active === session && !session.stopping) startBroadcast(session, share, languages, track);
+        if (active === session && !session.stopping) startBroadcast(session, languages, track);
     }
 
     if (!window.isSecureContext || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) {
@@ -281,6 +328,7 @@
         return;
     }
 
+    restoreShare();
     setCapturing(false);
     form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -290,8 +338,10 @@
             showStatus(labels.targets_required);
             return;
         }
+        const resumeToken = event.submitter !== newLinkButton && savedShare
+            ? new URL(savedShare.url, location.href).hash.slice(1) : '';
         const session = {
-            abort: new AbortController(), channels: [], pending: {}, sequence: 1,
+            abort: new AbortController(), channels: [], pending: {},
         };
         active = session;
         setCapturing(true);
@@ -320,7 +370,7 @@
         showStatus(labels.connecting);
         session.connectionTimer = setTimeout(() => stop(session, labels.connection_timeout), 30000);
         try {
-            await connect(session, track, languages);
+            await connect(session, track, languages, resumeToken);
         } catch (error) {
             if (!session.stopping) void stop(session, error.retryable !== undefined ? error.message : labels.service_error);
         }
@@ -352,7 +402,7 @@
         session.stream?.getTracks().forEach(track => track.stop());
         closeConnections(session);
         if (session.id) {
-            const body = formData('stop', {id: session.id});
+            const body = formData('stop', session);
             if (!navigator.sendBeacon(form.action, body)) void post(body, undefined, true).catch(() => {});
         }
         setCapturing(false);

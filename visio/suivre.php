@@ -78,7 +78,7 @@ $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES
     </section>
 </main>
 <script id="visio-translation-messages" type="application/json"><?= visioTranslationMessages($translate, array_merge(
-    VISIO_TRANSLATION_LANGUAGES, ['reader_connecting', 'reader_live', 'reader_ended', 'reader_unavailable',
+    VISIO_TRANSLATION_LANGUAGES, ['reader_connecting', 'reader_live', 'reader_paused', 'reader_ended', 'reader_unavailable',
         'reader_reconnecting', 'reader_awake_unavailable']
 )) ?></script>
 </body>

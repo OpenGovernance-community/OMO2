@@ -85,7 +85,8 @@ if ($direct && (!is_string($participant) || !preg_match('/\A[a-f0-9]{8}\z/D', $p
     $respond(422, ['message' => $translate('jitsi_join_first')]);
 }
 
-$translationAccess = visioTranslationAccess($userId, $room);
+$organizationId = (int)$room?->get('IDorganization') ?: commonAiContextOrganization($userId);
+$translationAccess = visioTranslationAccess($userId, $room, $organizationId);
 $unavailable = '';
 if (isset($translationAccess['error'])) {
     $unavailable = $translationAccess['error'] === 'organization_blocked'
@@ -159,7 +160,8 @@ if ($isPost) {
             <p class="generic-description"><?= $escape($unavailable) ?></p>
         <?php else: ?>
             <p class="generic-description"><?= $escape($translate('intro')) ?></p>
-            <form id="visio-translation-broadcast" class="generic-form-stack" method="post" action="<?= $escape($path) ?>">
+            <form id="visio-translation-broadcast" class="generic-form-stack" method="post" action="<?= $escape($path) ?>"
+                data-translation-storage-key="visio-translation-<?= (int)$userId ?>-<?= (int)$organizationId ?>">
                 <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
                 <fieldset class="generic-fieldset">
                     <legend class="generic-form-label"><?= $escape($translate('targets')) ?></legend>
@@ -187,6 +189,7 @@ if ($isPost) {
                             <div class="generic-action-row generic-action-row--start">
                                 <button type="button" class="generic-action-button" data-translation-copy-link><?= $escape($translate('share_copy')) ?></button>
                                 <a class="generic-action-button" data-translation-share-link target="_blank" rel="noopener noreferrer"><?= $escape($translate('share_open')) ?></a>
+                                <button type="submit" class="generic-action-button" data-translation-new-link disabled><?= $escape($translate('share_new')) ?></button>
                             </div>
                         </div>
                     </div>
