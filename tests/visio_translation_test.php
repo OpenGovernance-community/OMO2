@@ -18,6 +18,26 @@ function translationCheck(bool $condition, string $message): void
     if (!$condition) throw new RuntimeException($message);
 }
 
+$firstSource = 'On voudrait que les responsables de ce projet';
+$secondSource = 'accordent davantage de temps à la présentation.';
+translationCheck(visioTranslationRestoreLiteralBlock('', $firstSource, $secondSource, $firstSource . ' ' . $secondSource) === $firstSource,
+    'A revision cannot keep the verb and the rest of the next source block twice.');
+translationCheck(visioTranslationRestoreLiteralBlock($firstSource, $secondSource, '', $firstSource . ' ' . $secondSource) === $secondSource,
+    'The new fragment does not restate the earlier beginning of the same sentence.');
+$earlier = 'Les équipes ont terminé la première partie et, au moins pour certaines, et au moins pour certaines, elles attendent la suite du projet';
+$continuation = 'pour préparer la prochaine réunion.';
+$leaked = 'Les équipes ont terminé la première partie et, au moins pour certaines, elles attendent la suite du projet ' . $continuation;
+translationCheck(visioTranslationRestoreLiteralBlock($earlier, $continuation, '', $leaked) === $continuation,
+    'A long echo can omit a few words from the earlier source.');
+$deliberate = 'Nous devons regarder toutes les pièces du dossier.';
+translationCheck(visioTranslationRestoreLiteralBlock($deliberate, $deliberate, '', $deliberate) === $deliberate,
+    'A long repetition in the spoken source remains present.');
+translationCheck(visioTranslationRestoreLiteralBlock($deliberate, $deliberate, '', $deliberate . ' ' . $deliberate) === $deliberate,
+    'The current block keeps its spoken repetition while removing an extra copy of the earlier block.');
+$translation = 'We would like the project managers to take more time for the presentation.';
+translationCheck(visioTranslationRestoreLiteralBlock($firstSource, $secondSource, '', $translation) === $translation,
+    'A translation into another language is preserved when literal source alignment is unavailable.');
+
 $pdo = VideoTranslation::getPdo();
 $pdo->beginTransaction();
 try {

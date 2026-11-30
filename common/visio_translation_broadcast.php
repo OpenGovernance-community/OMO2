@@ -124,6 +124,7 @@ function visioUpdateTranslationBroadcast(array $input, int $userId, Closure $tra
         'messages' => [
             ['role' => 'system', 'content' => <<<'PROMPT'
 Translate each block in source into every requested language. The spoken language may change. If source has previous and current, read them as continuous speech and retranslate previous with the meaning clarified by current. Return the full replacement for previous and the first translation of current. Keep the content aligned with its source block so each translation can be replaced independently later. For example, English previous "My friend found a bat" followed by current "and hit the baseball with it." becomes French previous "Mon ami a trouvé une batte" and current "et a frappé la balle avec."
+Use the next block to resolve the meaning of the previous block. Keep words first spoken in current in current, and do not restart the preceding sentence there. Leave unfinished speech unfinished and never supply missing words.
 Use earlier_source and earlier_translations for context. That text is already fixed. The returned blocks will be joined in order with a space and appended after it. Keep sentence punctuation and capitalization natural across joins. Continue an unfinished sentence in lowercase where the language permits, and preserve capitals required for names, acronyms and German nouns. Do not add sentence punctuation simply because a block ends.
 The source capitals come from speech recognition. Apply the target language's spelling rules even when the speech is already in that language. In French and Italian, keep ordinary nouns, verbs and adjectives inside a sentence lowercase. For example, French "notre Projet à Genève" becomes "notre projet à Genève".
 Correct clear transcription mistakes and accidental echoes. If a connector immediately repeats across a join within the same phrase, write it once. Use an empty string for a clear echo that contains no new speech. Preserve deliberate repetition, meaning, names, numbers and the wording of speech already in the target language.
@@ -150,13 +151,15 @@ PROMPT],
     if ($status < 200 || $status >= 300 || !is_array($result)) return visioTranslationOpenAiError($status, $translate);
     $translations = [];
     $earlierFrench = $earlierTranslations['fr'] ?? '';
+    $earlierSource = $context;
     foreach ($sources as $block => $source) {
+        $followingSource = $block === 'previous' ? $text : '';
         foreach ($languages as $language) {
             $value = $result[$block][$language] ?? null;
             if (!is_string($value) || strlen($value) > 4000) {
                 return [502, ['message' => $translate('service_error')]];
             }
-            $translations[$block][$language] = trim($value);
+            $translations[$block][$language] = visioTranslationRestoreLiteralBlock($earlierSource, $source, $followingSource, trim($value));
         }
         if (isset($translations[$block]['fr'])) {
             $french = visioTranslationTrimFrenchEcho($context, $source, $earlierFrench, $translations[$block]['fr']);
@@ -164,9 +167,59 @@ PROMPT],
             if ($french !== '') $earlierFrench = $french;
         }
         $context = $source;
+        $earlierSource = trim($earlierSource . ' ' . $source);
     }
     $saved = $share->append($sequence, $translations['current'], $translations['previous'] ?? null);
     return $saved !== null ? [200, visioTranslationPublication($id, $sequence, $saved)] : [409, ['message' => $translate('share_inactive')]];
+}
+
+function visioTranslationWords(string $text): array
+{
+    preg_match_all('/[\p{L}\p{M}\p{N}]+/u', mb_strtolower($text, 'UTF-8'), $matches);
+    return $matches[0];
+}
+
+function visioTranslationMatchesEarlierEcho(array $earlier, array $echo): bool
+{
+    if ($echo === []) return true;
+    $length = count($echo);
+    if ($length < 4) return false;
+    if (array_slice($earlier, -$length) === $echo) return true;
+
+    // For a long echo, allow a few skipped words if it still ends at the same join.
+    if ($length < 12 || array_slice($earlier, -4) !== array_slice($echo, -4)) return false;
+    $index = count($earlier) - 1;
+    $skips = 6;
+    foreach (array_reverse($echo) as $word) {
+        while (isset($earlier[$index]) && $earlier[$index] !== $word && $skips > 0) {
+            --$index;
+            --$skips;
+        }
+        if (($earlier[$index] ?? null) !== $word) return false;
+        --$index;
+    }
+    return true;
+}
+
+function visioTranslationRestoreLiteralBlock(string $earlier, string $source, string $following, string $output): string
+{
+    $words = visioTranslationWords($source);
+    $translated = visioTranslationWords($output);
+    if ($words === [] || count($translated) - count($words) < 4) return $output;
+
+    // Restore the original only when it is present in full and the extra words are nearby context.
+    $needle = ' ' . implode(' ', $words) . ' ';
+    $haystack = ' ' . implode(' ', $translated) . ' ';
+    $before = visioTranslationWords($earlier);
+    $after = visioTranslationWords($following);
+    for ($offset = 0; ($match = strpos($haystack, $needle, $offset)) !== false; $offset = $match + 1) {
+        $start = substr_count(substr($haystack, 0, $match), ' ');
+        $prefix = array_slice($translated, 0, $start);
+        $suffix = array_slice($translated, $start + count($words));
+        $matchesFollowing = $suffix === [] || (count($suffix) >= 4 && array_slice($after, 0, count($suffix)) === $suffix);
+        if ($matchesFollowing && visioTranslationMatchesEarlierEcho($before, $prefix)) return trim($source);
+    }
+    return $output;
 }
 
 function visioTranslationTrimFrenchEcho(string $earlierSource, string $source, string $earlierFrench, string $french): string
