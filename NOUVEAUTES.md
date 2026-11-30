@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. La page hôte affiche la durée du micro, le tarif par minute et le coût OpenAI estimé, transcription originale comprise. Pour l’essai de lisibilité, elle ajoute un espace entre les fragments traduits reçus.
+
 - Visioconférence. Le code QR de traduction est conservé dans l’onglet après un rechargement. Les lecteurs reprennent au même endroit quand l’hôte redémarre le micro.
 
 - Visioconférence. Les sous-titres en direct rétablissent certains espaces manquants entre les mots en français, sur la page hôte et dans le lecteur QR.

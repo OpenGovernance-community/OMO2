@@ -12,6 +12,16 @@
     const link = form.querySelector('[data-translation-share-link]');
     const qr = sharePanel.querySelector('img');
     const output = form.querySelector('[data-translation-output]');
+    const meter = form.querySelector('[data-translation-meter]');
+    const costValue = meter.querySelector('[data-translation-cost]');
+    const durationValue = meter.querySelector('[data-translation-duration]');
+    const channelValue = meter.querySelector('[data-translation-channels]');
+    const perMinuteValue = meter.querySelector('[data-translation-per-minute]');
+    const translationRate = Number(meter.dataset.translationRate);
+    const transcriptionRate = Number(meter.dataset.transcriptionRate);
+    const usd = new Intl.NumberFormat(document.documentElement.lang || 'fr', {
+        style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 3, maximumFractionDigits: 3,
+    });
     const language = document.getElementById('translation-language');
     const original = document.getElementById('translation-original');
     const transcript = document.getElementById('translation-text');
@@ -39,15 +49,32 @@
         copyButton.hidden = capturing || transcript.value.trim() === '';
     }
 
-    function setShare(share) {
-        savedShare = share;
-        clearTimeout(shareExpiryTimer);
+    function showMeter(share, currentAudioMs = 0) {
+        const audioMs = share.audioMs + currentAudioMs;
+        const seconds = Math.floor(audioMs / 1000);
+        const channels = share.languages.length;
+        const perMinute = channels * translationRate + transcriptionRate;
+        costValue.textContent = usd.format(perMinute * audioMs / 60000);
+        durationValue.textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+            .map(value => String(value).padStart(2, '0')).join(':');
+        channelValue.textContent = channels;
+        perMinuteValue.textContent = usd.format(perMinute);
+        meter.hidden = false;
+    }
+
+    function storeShare() {
         try {
-            if (share) sessionStorage.setItem(shareStorageKey, JSON.stringify(share));
+            if (savedShare) sessionStorage.setItem(shareStorageKey, JSON.stringify(savedShare));
             else sessionStorage.removeItem(shareStorageKey);
         } catch {
             // Storage may be disabled. The current page can still share a link.
         }
+    }
+
+    function setShare(share) {
+        savedShare = share;
+        clearTimeout(shareExpiryTimer);
+        storeShare();
         sharePanel.hidden = !share;
         if (!share) return;
 
@@ -55,6 +82,7 @@
         qr.hidden = !share.qr;
         if (share.qr) qr.src = share.qr;
         shareExpiryTimer = setTimeout(() => setShare(null), Math.max(0, share.expiresAt * 1000 - Date.now()));
+        showMeter(share);
     }
 
     function restoreShare() {
@@ -64,7 +92,9 @@
             if (Number.isFinite(cached?.expiresAt) && cached.expiresAt * 1000 > Date.now() && Array.isArray(cached.languages)) {
                 const url = new URL(cached.url, location.href);
                 if (url.origin === location.origin && url.pathname === '/visio/suivre.php'
-                    && /^[A-Za-z0-9_-]{43}$/.test(url.hash.slice(1))) share = cached;
+                    && /^[A-Za-z0-9_-]{43}$/.test(url.hash.slice(1))) {
+                    share = {...cached, audioMs: Number.isFinite(cached.audioMs) ? Math.max(0, cached.audioMs) : 0};
+                }
             }
         } catch {
             // Ignore unavailable or unusable storage.
@@ -155,9 +185,13 @@
             void stop(session, labels.service_error);
         } else if (session.ready && typeof event.delta === 'string' && event.delta !== '') {
             if (event.type === 'session.output_transcript.delta') {
+                // Test one separator at every nonempty translated fragment, including subwords and punctuation.
+                const fragment = event.delta.trim();
+                if (fragment === '') return;
                 const {code} = channel;
-                const space = session.resumeLanguages?.delete(code) && !/^\s/u.test(event.delta) ? ' ' : '';
-                session.pending[code] = (session.pending[code] || '') + space + event.delta;
+                const space = channel.separateFragment ? ' ' : '';
+                session.pending[code] = (session.pending[code] || '') + space + fragment;
+                channel.separateFragment = true;
             } else if (event.type === 'session.input_transcript.delta' && channel.source) {
                 window.visioUpdateTranscript(original, original.value + event.delta);
             }
@@ -192,11 +226,19 @@
         }
     }
 
-    function clearTimers(session) {
+    function stopCapture(session) {
+        session.stream?.getTracks().forEach(track => track.stop());
         clearTimeout(session.connectionTimer);
         clearInterval(session.publishTimer);
         clearInterval(session.heartbeat);
+        clearInterval(session.meterTimer);
         for (const channel of session.channels) clearTimeout(channel.disconnectTimer);
+        if (session.micStartedAt !== undefined) {
+            session.share.audioMs += performance.now() - session.micStartedAt;
+            session.micStartedAt = undefined;
+            if (session.share === savedShare) storeShare();
+            showMeter(session.share);
+        }
     }
 
     function closeConnections(session) {
@@ -212,8 +254,7 @@
         if (session.stopping) return;
         session.stopping = true;
         stopButton.disabled = true;
-        session.stream?.getTracks().forEach(track => track.stop());
-        clearTimers(session);
+        stopCapture(session);
         if (session.ready && !error) {
             showStatus(labels.share_finishing);
             await Promise.all(session.channels.map(finishTranslation));
@@ -247,6 +288,8 @@
         session.publishTimer = setInterval(() => flushPending(session), 500);
         session.heartbeat = setInterval(() => renew(session), 25000);
         track.enabled = true;
+        session.micStartedAt = performance.now();
+        session.meterTimer = setInterval(() => showMeter(session.share, performance.now() - session.micStartedAt), 1000);
         showStatus(labels.listening);
     }
 
@@ -254,7 +297,7 @@
         const signal = session.abort.signal;
         const peer = new RTCPeerConnection();
         const events = peer.createDataChannel('oai-events');
-        const channel = {code, peer, events, source};
+        const channel = {code, peer, events, source, separateFragment: session.sequence > 1};
         session.channels.push(channel);
         peer.addTrack(track, session.stream);
 
@@ -315,10 +358,12 @@
         session.sequence = share.sequence;
         if (active !== session || session.stopping) return;
         if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
-        if (session.sequence > 1) session.resumeLanguages = new Set(languages);
-        // The QR encoder can choose a different mask for the same link.
-        const cachedQr = savedShare?.url === share.url ? savedShare.qr : null;
-        setShare({url: share.url, qr: cachedQr ?? share.qr, expiresAt: share.expiresAt, languages});
+        const previousShare = savedShare?.url === share.url ? savedShare : null;
+        session.share = {
+            url: share.url, qr: previousShare?.qr ?? share.qr, expiresAt: share.expiresAt,
+            languages, audioMs: previousShare?.audioMs ?? 0,
+        };
+        setShare(session.share);
         await Promise.all(languages.map((code, index) => connectChannel(session, track, code, share.secrets[code], index === 0)));
         if (active === session && !session.stopping) startBroadcast(session, languages, track);
     }
@@ -328,6 +373,8 @@
         return;
     }
 
+    meter.querySelector('[data-translation-cost-rates]').textContent = labels.cost_rates
+        .replace('{translation}', usd.format(translationRate)).replace('{transcription}', usd.format(transcriptionRate));
     restoreShare();
     setCapturing(false);
     form.addEventListener('submit', async event => {
@@ -397,9 +444,8 @@
         const session = active;
         if (!session) return;
         active = null;
-        clearTimers(session);
+        stopCapture(session);
         session.abort.abort();
-        session.stream?.getTracks().forEach(track => track.stop());
         closeConnections(session);
         if (session.id) {
             const body = formData('stop', session);

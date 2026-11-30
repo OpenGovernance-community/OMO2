@@ -180,6 +180,32 @@ if ($isPost) {
                 </div>
                 <p class="generic-help-text" role="status" data-translation-status hidden></p>
                 <noscript><p class="generic-help-text"><?= $escape($translate('no_js')) ?></p></noscript>
+                <div class="generic-soft-panel generic-soft-panel--stack" data-translation-meter
+                    data-translation-rate="<?= VISIO_TRANSLATION_USD_PER_MINUTE ?>"
+                    data-transcription-rate="<?= VISIO_TRANSCRIPTION_USD_PER_MINUTE ?>" hidden>
+                    <div class="generic-form-grid generic-form-grid--compact" style="--param-form-grid-min: 145px">
+                        <div>
+                            <p class="generic-meta-label"><?= $escape($translate('cost_estimate')) ?></p>
+                            <p class="generic-meta-value" data-translation-cost></p>
+                        </div>
+                        <div>
+                            <p class="generic-meta-label"><?= $escape($translate('cost_duration')) ?></p>
+                            <p class="generic-meta-value" data-translation-duration></p>
+                        </div>
+                        <div>
+                            <p class="generic-meta-label"><?= $escape($translate('cost_channels')) ?></p>
+                            <p class="generic-meta-value" data-translation-channels></p>
+                        </div>
+                        <div>
+                            <p class="generic-meta-label"><?= $escape($translate('cost_per_minute')) ?></p>
+                            <p class="generic-meta-value" data-translation-per-minute></p>
+                        </div>
+                    </div>
+                    <p class="generic-help-text">
+                        <span data-translation-cost-rates></span>
+                        <a href="https://developers.openai.com/api/docs/pricing#transcription" target="_blank" rel="noopener noreferrer"><?= $escape($translate('cost_pricing')) ?></a>
+                    </p>
+                </div>
                 <section class="generic-soft-panel generic-soft-panel--stack" data-translation-share hidden>
                     <h2 class="generic-card-title"><?= $escape($translate('share_title')) ?></h2>
                     <div class="generic-action-row generic-action-row--start visio-translation-share">
@@ -218,7 +244,8 @@ if ($isPost) {
                 VISIO_TRANSLATION_LANGUAGES, ['permission', 'connecting', 'listening', 'reconnecting', 'stopped',
                     'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
                     'microphone_ended', 'https_required', 'unsupported', 'transcript_copied', 'transcript_copy_failed',
-                    'targets_required', 'share_copied', 'share_copy_failed', 'share_finishing', 'share_delivery_failed']
+                    'targets_required', 'share_copied', 'share_copy_failed', 'share_finishing', 'share_delivery_failed',
+                    'cost_rates']
             )) ?></script>
         <?php endif; ?>
     </section>

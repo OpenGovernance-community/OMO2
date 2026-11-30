@@ -10,6 +10,11 @@ use dbObject\VideoRoom;
 const VISIO_TRANSLATION_LANGUAGES = ['de', 'en', 'zh', 'ko', 'es', 'fr', 'hi', 'id', 'it', 'ja', 'pt', 'ru', 'vi'];
 const VISIO_TRANSLATION_READER = '/visio/suivre.php';
 
+// Standard OpenAI rates for gpt-realtime-translate and gpt-live-transcribe.
+// https://developers.openai.com/api/docs/pricing#transcription
+const VISIO_TRANSLATION_USD_PER_MINUTE = 0.034;
+const VISIO_TRANSCRIPTION_USD_PER_MINUTE = 0.017;
+
 function visioTranslationTranslator(string $locale): Closure
 {
     $sourceLang = [
@@ -22,6 +27,12 @@ function visioTranslationTranslator(string $locale): Closure
         'targets_required' => ['text' => 'Choisissez au moins une langue cible.', 'context' => 'No selected translation language'],
         'start' => ['text' => 'Démarrer le micro', 'context' => 'Start microphone translation button'],
         'stop' => ['text' => 'Arrêter', 'context' => 'Stop microphone translation button'],
+        'cost_estimate' => ['text' => 'Coût OpenAI estimé', 'context' => 'Running estimate of the live translation broadcast cost'],
+        'cost_duration' => ['text' => 'Durée du micro actif', 'context' => 'Total time the microphone has been streaming in this broadcast'],
+        'cost_channels' => ['text' => 'Canaux de traduction', 'context' => 'Number of target-language translation sessions billed in parallel'],
+        'cost_per_minute' => ['text' => 'Tarif par minute', 'context' => 'Estimated combined API price per minute at the current number of channels'],
+        'cost_rates' => ['text' => 'Par minute audio, {translation} par canal de traduction et {transcription} pour la transcription originale.', 'context' => 'OpenAI audio pricing breakdown, with {translation} and {transcription} as rates in US dollars'],
+        'cost_pricing' => ['text' => 'Tarifs OpenAI', 'context' => 'Link to the official OpenAI API price list'],
         'original_transcript' => ['text' => 'Transcription originale', 'context' => 'Label for the transcript before translation on the host page'],
         'original_placeholder' => ['text' => 'Le texte reconnu à partir du micro s’affichera ici.', 'context' => 'Empty original transcript field on the host page'],
         'transcript' => ['text' => 'Texte traduit', 'context' => 'Live translated text field label'],
