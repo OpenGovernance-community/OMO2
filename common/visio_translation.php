@@ -22,6 +22,8 @@ function visioTranslationTranslator(string $locale): Closure
         'targets_required' => ['text' => 'Choisissez au moins une langue cible.', 'context' => 'No selected translation language'],
         'start' => ['text' => 'Démarrer le micro', 'context' => 'Start microphone translation button'],
         'stop' => ['text' => 'Arrêter', 'context' => 'Stop microphone translation button'],
+        'original_transcript' => ['text' => 'Transcription originale', 'context' => 'Label for the transcript before translation on the host page'],
+        'original_placeholder' => ['text' => 'Le texte reconnu à partir du micro s’affichera ici.', 'context' => 'Empty original transcript field on the host page'],
         'transcript' => ['text' => 'Texte traduit', 'context' => 'Live translated text field label'],
         'copy_transcript' => ['text' => 'Copier', 'context' => 'Copy the complete translated text to the clipboard after stopping translation'],
         'transcript_copied' => ['text' => 'Texte traduit copié.', 'context' => 'The translated text has been copied to the clipboard'],

@@ -12,6 +12,7 @@
     const qr = sharePanel.querySelector('img');
     const output = form.querySelector('[data-translation-output]');
     const language = document.getElementById('translation-language');
+    const original = document.getElementById('translation-original');
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
     const encoder = new TextEncoder();
@@ -55,6 +56,8 @@
     }
 
     function publishTranscript(session, transcriptText) {
+        if (transcriptText.trim() === '') return;
+        window.visioUpdateTranscript(original, original.value + (original.value ? '\n' : '') + transcriptText);
         // 600 Unicode scalars fit in the server's 2400-byte fragment limit.
         for (const fragment of transcriptText.match(/[\s\S]{1,600}(?!\S)|[\s\S]{1,600}/gu) || []) {
             const part = fragment.trim();
@@ -230,6 +233,7 @@
         if (share.qr) qr.src = share.qr;
         sharePanel.hidden = false;
         output.hidden = false;
+        original.value = '';
         text.setLanguages(languages);
         session.ready = true;
         session.lastCommit = performance.now();

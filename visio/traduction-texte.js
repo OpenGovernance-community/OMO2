@@ -1,16 +1,29 @@
 (() => {
     'use strict';
 
+    function atEnd(field) {
+        return field.scrollHeight - field.clientHeight - field.scrollTop <= 4;
+    }
+
+    function updateTranscript(field, value) {
+        if (value === field.value) return;
+        const follow = atEnd(field);
+        const top = field.scrollTop;
+        const {selectionStart, selectionEnd, selectionDirection} = field;
+        field.value = value;
+        if (selectionStart !== selectionEnd) {
+            field.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        }
+        field.scrollTop = follow ? field.scrollHeight : top;
+    }
+
+    window.visioUpdateTranscript = updateTranscript;
     window.visioTranslationText = (language, transcript, labels) => {
         const channels = new Map();
         let displayed = '';
 
-        function atEnd() {
-            return transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 4;
-        }
-
         function showLanguage() {
-            if (displayed) channels.get(displayed).scroll = atEnd() ? null : transcript.scrollTop;
+            if (displayed) channels.get(displayed).scroll = atEnd(transcript) ? null : transcript.scrollTop;
             displayed = language.value;
             const channel = channels.get(displayed);
             transcript.lang = displayed;
@@ -50,20 +63,10 @@
                 if (chunks.length === 0) return;
                 if (sequence > 1 && previous) setFragment(sequence - 1, previous);
                 chunks.forEach((chunk, index) => setFragment(sequence + index, chunk));
-                const nextText = channels.get(displayed).fragments.filter(Boolean).join(' ');
-                if (nextText === transcript.value) return;
-
-                const follow = atEnd();
-                const top = transcript.scrollTop;
-                const {selectionStart, selectionEnd, selectionDirection} = transcript;
-                transcript.value = nextText;
-                if (selectionStart !== selectionEnd) {
-                    transcript.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
-                }
-                transcript.scrollTop = follow ? transcript.scrollHeight : top;
+                updateTranscript(transcript, channels.get(displayed).fragments.filter(Boolean).join(' '));
             },
             setSize(size) {
-                const follow = atEnd();
+                const follow = atEnd(transcript);
                 transcript.dataset.size = size;
                 if (follow) transcript.scrollTop = transcript.scrollHeight;
             }

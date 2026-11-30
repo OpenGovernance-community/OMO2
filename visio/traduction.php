@@ -147,7 +147,7 @@ if ($isPost) {
     <?php endif; ?>
 </head>
 <body class="generic-public-page">
-<main class="generic-page-shell generic-stack" style="--param-page-shell-width: 760px">
+<main class="generic-page-shell generic-stack" style="--param-page-shell-width: 960px">
     <header class="generic-public-brand">
         <a href="/visio/" aria-label="<?= $escape($translate('back')) ?>">
             <img class="generic-public-brand__logo" src="/img/omo2/logo-omo-dark.png" alt="OMO2" width="1076" height="332">
@@ -196,12 +196,18 @@ if ($isPost) {
                         <label class="generic-form-label" for="translation-language"><?= $escape($translate('reader_language')) ?></label>
                         <select id="translation-language" class="generic-form-control"></select>
                     </div>
-                    <div class="generic-form-field">
-                        <label class="generic-form-label" for="translation-text"><?= $escape($translate('transcript')) ?></label>
-                        <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" translate="no" readonly></textarea>
-                    </div>
-                    <div class="generic-action-row generic-action-row--start">
-                        <button type="button" class="generic-action-button" data-translation-copy hidden><?= $escape($translate('copy_transcript')) ?></button>
+                    <div class="generic-form-grid generic-form-grid--pair">
+                        <div class="generic-form-field">
+                            <label class="generic-form-label" for="translation-original"><?= $escape($translate('original_transcript')) ?></label>
+                            <textarea id="translation-original" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('original_placeholder')) ?>" dir="auto" translate="no" readonly></textarea>
+                        </div>
+                        <div class="generic-form-field">
+                            <label class="generic-form-label" for="translation-text"><?= $escape($translate('transcript')) ?></label>
+                            <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" translate="no" readonly></textarea>
+                            <div class="generic-action-row generic-action-row--start">
+                                <button type="button" class="generic-action-button" data-translation-copy hidden><?= $escape($translate('copy_transcript')) ?></button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </form>
