@@ -27,6 +27,7 @@
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
     const shareStorageKey = form.dataset.translationStorageKey;
+    const debugDeltas = new URLSearchParams(location.search).get('debug-deltas') === '1';
     let savedShare = null;
     let shareExpiryTimer;
     let active = null;
@@ -177,6 +178,9 @@
         let event;
         try { event = JSON.parse(data); }
         catch { return; }
+        if (debugDeltas && event.type === 'session.output_transcript.delta') {
+            console.log('Realtime', channel.code, JSON.stringify(event.delta));
+        }
         if (event.type === 'session.closed') {
             channel.finish?.();
             if (!session.stopping) void stop(session, labels.connection_lost);
@@ -185,13 +189,11 @@
             void stop(session, labels.service_error);
         } else if (session.ready && typeof event.delta === 'string' && event.delta !== '') {
             if (event.type === 'session.output_transcript.delta') {
-                // Test one separator at every nonempty translated fragment, including subwords and punctuation.
-                const fragment = event.delta.trim();
-                if (fragment === '') return;
                 const {code} = channel;
-                const space = channel.separateFragment ? ' ' : '';
-                session.pending[code] = (session.pending[code] || '') + space + fragment;
-                channel.separateFragment = true;
+                // A restarted microphone opens a new stream after any previously published text.
+                const separator = channel.needsSessionSeparator && !/^\s/u.test(event.delta) ? ' ' : '';
+                session.pending[code] = (session.pending[code] || '') + separator + event.delta;
+                channel.needsSessionSeparator = false;
             } else if (event.type === 'session.input_transcript.delta' && channel.source) {
                 window.visioUpdateTranscript(original, original.value + event.delta);
             }
@@ -297,7 +299,7 @@
         const signal = session.abort.signal;
         const peer = new RTCPeerConnection();
         const events = peer.createDataChannel('oai-events');
-        const channel = {code, peer, events, source, separateFragment: session.sequence > 1};
+        const channel = {code, peer, events, source, needsSessionSeparator: session.sequence > 1};
         session.channels.push(channel);
         peer.addTrack(track, session.stream);
 

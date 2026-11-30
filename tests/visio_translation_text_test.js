@@ -44,6 +44,10 @@ text.setLanguages(['fr'], true);
 text.update(1, [{fr: 'La phrasequi suit a déjà un  double espace. Envoyer à formulequi@example.org.'}]);
 assert.equal(transcript.value, 'La phrase qui suit a déjà un  double espace. Envoyer à formulequi@example.org.');
 
+text.setLanguages(['fr'], true);
+text.update(1, ['Bon', 'jour', ',', ' tout', ' le', ' monde', '.'].map(fragment => ({fr: fragment})));
+assert.equal(transcript.value, 'Bonjour, tout le monde.');
+
 text.setLanguages(['fr']);
 text.update(1, [{fr: 'Début.'}, {fr: 'Suite.'}]);
 assert.equal(transcript.value, 'Début. Suite.');
