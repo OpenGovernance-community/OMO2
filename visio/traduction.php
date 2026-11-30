@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/shared_functions.php';
 require_once dirname(__DIR__) . '/common/auth.php';
-require_once dirname(__DIR__) . '/common/visio_translation.php';
+require_once dirname(__DIR__) . '/common/visio_translation_broadcast.php';
 
 use dbObject\AuthRateLimit;
 use dbObject\VideoRoom;
@@ -51,6 +51,22 @@ if ($isPost && (!is_string($_POST['_csrf'] ?? null) || !hash_equals($csrf, $_POS
     $respond(403, ['message' => $translate('csrf')]);
 }
 
+if ($isPost && isset($_POST['broadcast'])) {
+    session_write_close();
+    try {
+        $action = $_POST['broadcast'];
+        $result = match ($action) {
+            'start' => visioStartTranslationBroadcast($_POST, $userId, $translate),
+            'publish', 'keepalive', 'stop' => visioUpdateTranslationBroadcast($_POST, $userId, $translate),
+            default => [422, ['message' => $translate('service_error')]],
+        };
+    } catch (Throwable $error) {
+        error_log('Live translation broadcast failed: ' . get_class($error) . ' at ' . $error->getFile() . ':' . $error->getLine());
+        $result = [503, ['message' => $translate('service_error')]];
+    }
+    $respond(...$result);
+}
+
 $room = null;
 if ($isPost && array_key_exists('room', $_POST)) {
     $code = $_POST['room'];
@@ -93,28 +109,13 @@ if ($isPost) {
     }
     session_write_close();
 
-    $request = curl_init('https://api.openai.com/v1/realtime/translations/client_secrets');
-    curl_setopt_array($request, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_TIMEOUT => 15,
-        CURLOPT_HTTPHEADER => [
-            'Authorization: Bearer ' . $translationAccess['key'],
-            'Content-Type: application/json',
-            'OpenAI-Safety-Identifier: ' . $userHash,
+    [$httpStatus, $data] = visioTranslationOpenAiPost('realtime/translations/client_secrets', [
+        'expires_after' => ['anchor' => 'created_at', 'seconds' => $direct ? 60 : 30],
+        'session' => [
+            'model' => 'gpt-realtime-translate',
+            'audio' => ['output' => ['language' => $language]],
         ],
-        CURLOPT_POSTFIELDS => json_encode([
-            'expires_after' => ['anchor' => 'created_at', 'seconds' => $direct ? 60 : 30],
-            'session' => [
-                'model' => 'gpt-realtime-translate',
-                'audio' => ['output' => ['language' => $language]],
-            ],
-        ], JSON_THROW_ON_ERROR),
-    ]);
-    $raw = curl_exec($request);
-    $httpStatus = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
-    $data = is_string($raw) ? json_decode($raw, true) : null;
+    ], $translationAccess['key'], $userHash);
     $token = $data['value'] ?? null;
     if ($httpStatus >= 200 && $httpStatus < 300 && is_string($token) && $token !== '') {
         $connection = $direct ? visioDirectTranslationConnection($room, $userId, $participant, $language, $token)
@@ -126,12 +127,7 @@ if ($isPost) {
         $respond(200, $connection);
     }
 
-    error_log('Live translation session failed (OpenAI HTTP ' . $httpStatus . ', cURL ' . curl_errno($request) . ').');
-    if ($httpStatus === 429) {
-        $respond(429, ['message' => $translate('rate_limit')]);
-    }
-    $messageKey = in_array($httpStatus, [401, 403, 404], true) ? 'service_denied' : 'service_error';
-    $respond(502, ['message' => $translate($messageKey)]);
+    $respond(...visioTranslationOpenAiError($httpStatus, $translate));
 }
 
 ?>
@@ -142,11 +138,12 @@ if ($isPost) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $escape($translate('title')) ?></title>
     <?= commonStylesheetTags('/shared_css.css') ?>
-    <?= commonStylesheetTags('/common/assets/components.css') ?>
     <?php if ($unavailable === ''): ?>
+        <?= commonStylesheetTags('/visio/traduction.css') ?>
         <?= commonStylesheetTags('/common/notifications/notifications.css') ?>
         <script src="<?= $escape(commonAssetUrl('/common/notifications/notifications.js')) ?>" defer></script>
-        <script src="<?= $escape(commonAssetUrl('/visio/traduction.js')) ?>" defer></script>
+        <script src="<?= $escape(commonAssetUrl('/visio/traduction-texte.js')) ?>" defer></script>
+        <script src="<?= $escape(commonAssetUrl('/visio/traduction-partage.js')) ?>" defer></script>
     <?php endif; ?>
 </head>
 <body class="generic-public-page">
@@ -162,27 +159,58 @@ if ($isPost) {
             <p class="generic-description"><?= $escape($unavailable) ?></p>
         <?php else: ?>
             <p class="generic-description"><?= $escape($translate('intro')) ?></p>
-            <form id="visio-translation" class="generic-form-stack" method="post" action="<?= $escape($path) ?>">
+            <form id="visio-translation-broadcast" class="generic-form-stack" method="post" action="<?= $escape($path) ?>">
                 <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
-                <div class="generic-form-field">
-                    <label class="generic-form-label" for="translation-language"><?= $escape($translate('target')) ?></label>
-                    <select id="translation-language" class="generic-form-control" name="language">
-                        <?= visioTranslationLanguageOptions($locale, $translate) ?>
-                    </select>
-                </div>
+                <fieldset class="generic-fieldset">
+                    <legend class="generic-form-label"><?= $escape($translate('targets')) ?></legend>
+                    <div class="generic-form-grid generic-form-grid--compact" style="--param-form-grid-min: 125px">
+                        <?php foreach (VISIO_TRANSLATION_LANGUAGES as $language): ?>
+                            <label class="generic-checkbox">
+                                <input type="checkbox" name="languages[]" value="<?= $escape($language) ?>"<?= in_array($language, ['fr', 'de', 'it'], true) ? ' checked' : '' ?>>
+                                <?= $escape($translate($language)) ?>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
                 <div class="generic-action-row generic-action-row--start">
                     <button type="submit" class="generic-action-button generic-action-button--main" disabled><?= $escape($translate('start')) ?></button>
                     <button type="button" class="generic-action-button" data-translation-stop disabled><?= $escape($translate('stop')) ?></button>
-                    <button type="button" class="generic-action-button" data-translation-copy hidden><?= $escape($translate('copy_transcript')) ?></button>
                 </div>
                 <p class="generic-help-text" role="status" data-translation-status hidden></p>
                 <noscript><p class="generic-help-text"><?= $escape($translate('no_js')) ?></p></noscript>
-                <div class="generic-form-field">
-                    <label class="generic-form-label" for="translation-text"><?= $escape($translate('transcript')) ?></label>
-                    <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" readonly></textarea>
+                <section class="generic-soft-panel generic-soft-panel--stack" data-translation-share hidden>
+                    <h2 class="generic-card-title"><?= $escape($translate('share_title')) ?></h2>
+                    <div class="generic-action-row generic-action-row--start visio-translation-share">
+                        <img class="visio-translation-share__qr" width="192" height="192" alt="<?= $escape($translate('share_qr')) ?>" hidden>
+                        <div class="generic-form-stack generic-form-stack--compact">
+                            <p class="generic-description"><?= $escape($translate('share_intro')) ?></p>
+                            <div class="generic-action-row generic-action-row--start">
+                                <button type="button" class="generic-action-button" data-translation-copy-link><?= $escape($translate('share_copy')) ?></button>
+                                <a class="generic-action-button" data-translation-share-link target="_blank" rel="noopener noreferrer"><?= $escape($translate('share_open')) ?></a>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <div class="generic-form-stack" data-translation-output hidden>
+                    <div class="generic-form-field">
+                        <label class="generic-form-label" for="translation-language"><?= $escape($translate('reader_language')) ?></label>
+                        <select id="translation-language" class="generic-form-control"></select>
+                    </div>
+                    <div class="generic-form-field">
+                        <label class="generic-form-label" for="translation-text"><?= $escape($translate('transcript')) ?></label>
+                        <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" translate="no" readonly></textarea>
+                    </div>
+                    <div class="generic-action-row generic-action-row--start">
+                        <button type="button" class="generic-action-button" data-translation-copy hidden><?= $escape($translate('copy_transcript')) ?></button>
+                    </div>
                 </div>
             </form>
-            <script id="visio-translation-messages" type="application/json"><?= visioTranslationClientMessages($translate) ?></script>
+            <script id="visio-translation-messages" type="application/json"><?= visioTranslationMessages($translate, array_merge(
+                VISIO_TRANSLATION_LANGUAGES, ['permission', 'connecting', 'listening', 'reconnecting', 'stopped',
+                    'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
+                    'microphone_ended', 'https_required', 'unsupported', 'transcript_copied', 'transcript_copy_failed',
+                    'targets_required', 'share_copied', 'share_copy_failed', 'share_finishing', 'share_delivery_failed']
+            )) ?></script>
         <?php endif; ?>
     </section>
 </main>

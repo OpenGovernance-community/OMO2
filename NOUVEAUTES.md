@@ -4,6 +4,10 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-11-30
+
+- Visioconférence. Un seul micro alimente plusieurs langues de traduction en direct. Les participants peuvent scanner un code QR pour lire le texte sans compte, changer de langue ou de taille de texte et garder leur écran allumé. Le lien reste valable 24 heures pour la relecture.
+
 ## 2026-11-27
 
 - Visioconférence. Après l’arrêt de la traduction, le bouton « Copier » récupère tout le texte traduit pour le coller dans un procès-verbal ou un autre document.

@@ -8,15 +8,18 @@ require_once __DIR__ . '/visio.php';
 use dbObject\VideoRoom;
 
 const VISIO_TRANSLATION_LANGUAGES = ['de', 'en', 'zh', 'ko', 'es', 'fr', 'hi', 'id', 'it', 'ja', 'pt', 'ru', 'vi'];
+const VISIO_TRANSLATION_READER = '/visio/suivre.php';
 
 function visioTranslationTranslator(string $locale): Closure
 {
     $sourceLang = [
         'title' => ['text' => 'Traduction en direct', 'context' => 'Microphone translation test page title'],
-        'login_intro' => ['text' => 'Connectez-vous avec votre compte OMO2 pour tester la traduction en direct.', 'context' => 'Sign in to the microphone translation test page'],
+        'login_intro' => ['text' => 'Connectez-vous avec votre compte OMO2 pour démarrer une traduction en direct.', 'context' => 'Sign in to the microphone translation page'],
         'back' => ['text' => 'Retour à la visioconférence', 'context' => 'Link back to the video application'],
-        'intro' => ['text' => 'Choisissez une langue cible, démarrez le micro, puis parlez. Le son est transmis à OpenAI, qui détecte automatiquement la langue parlée.', 'context' => 'Instructions and microphone audio disclosure for live translation'],
+        'intro' => ['text' => 'Choisissez les langues qui seront proposées aux participants, puis démarrez le micro. Le son est transmis à OpenAI, qui détecte automatiquement la langue parlée.', 'context' => 'Instructions and microphone audio disclosure for live translation'],
         'target' => ['text' => 'Traduire vers', 'context' => 'Target language selector label'],
+        'targets' => ['text' => 'Langues cibles', 'context' => 'Group of target language checkboxes'],
+        'targets_required' => ['text' => 'Choisissez au moins une langue cible.', 'context' => 'No selected translation language'],
         'start' => ['text' => 'Démarrer le micro', 'context' => 'Start microphone translation button'],
         'stop' => ['text' => 'Arrêter', 'context' => 'Stop microphone translation button'],
         'transcript' => ['text' => 'Texte traduit', 'context' => 'Live translated text field label'],
@@ -45,7 +48,29 @@ function visioTranslationTranslator(string $locale): Closure
         'microphone_ended' => ['text' => 'Le navigateur a interrompu l’accès au micro.', 'context' => 'Microphone track ended unexpectedly'],
         'https_required' => ['text' => 'Ouvrez la page en HTTPS pour accéder au micro.', 'context' => 'Browser microphone capture needs a secure web origin'],
         'unsupported' => ['text' => 'Ce navigateur ne prend pas en charge la traduction en direct.', 'context' => 'Missing WebRTC or microphone support'],
-        'no_js' => ['text' => 'Activez JavaScript pour utiliser ce test.', 'context' => 'Live translation requires JavaScript'],
+        'no_js' => ['text' => 'Activez JavaScript pour utiliser la traduction en direct.', 'context' => 'Live translation requires JavaScript'],
+        'share_title' => ['text' => 'Suivre la traduction sur un téléphone', 'context' => 'Share panel title on the host page'],
+        'share_intro' => ['text' => 'Scannez le code QR pour lire la traduction sans compte. Le lien reste valable 24 heures à partir du démarrage.', 'context' => 'Instructions and validity of the read-only live translation link'],
+        'share_qr' => ['text' => 'Code QR du lien de lecture', 'context' => 'Alternative text for the live translation QR image'],
+        'share_copy' => ['text' => 'Copier le lien', 'context' => 'Copy the public reader link'],
+        'share_copied' => ['text' => 'Lien de lecture copié.', 'context' => 'The reader link has been copied to the clipboard'],
+        'share_copy_failed' => ['text' => 'Impossible de copier le lien de lecture.', 'context' => 'The browser did not allow copying the reader link'],
+        'share_open' => ['text' => 'Ouvrir la page de lecture', 'context' => 'Link to open the reader in a new tab without stopping capture'],
+        'share_inactive' => ['text' => 'Cette diffusion est terminée. Vous pouvez en démarrer une nouvelle.', 'context' => 'The host can no longer publish to this broadcast'],
+        'share_finishing' => ['text' => 'Envoi des derniers passages…', 'context' => 'The microphone stopped and the remaining transcript is being published'],
+        'share_delivery_failed' => ['text' => 'La diffusion a été interrompue. Des passages récents peuvent manquer.', 'context' => 'The host could not deliver one or more fragments'],
+        'reader_language' => ['text' => 'Langue de lecture', 'context' => 'Target language of the displayed transcript'],
+        'reader_connecting' => ['text' => 'Ouverture de la diffusion…', 'context' => 'Waiting for the public live translation link to load'],
+        'reader_live' => ['text' => 'Traduction en cours', 'context' => 'Live translation is active'],
+        'reader_ended' => ['text' => 'Diffusion terminée. Le texte reste disponible pour la relecture.', 'context' => 'Live translation ended, with existing text still visible'],
+        'reader_unavailable' => ['text' => 'Ce lien de lecture est invalide ou a expiré.', 'context' => 'Invalid or expired public live translation link'],
+        'reader_reconnecting' => ['text' => 'Reconnexion à la traduction…', 'context' => 'The reader is retrying its connection to the server'],
+        'reader_size' => ['text' => 'Taille du texte', 'context' => 'Live translation text size selector label'],
+        'reader_size_default' => ['text' => 'Normale', 'context' => 'Default translation text size'],
+        'reader_size_large' => ['text' => 'Grande', 'context' => 'Large translation text size'],
+        'reader_size_largest' => ['text' => 'Très grande', 'context' => 'Largest translation text size for a phone on a table'],
+        'reader_awake' => ['text' => 'Garder l’écran allumé', 'context' => 'Toggle to prevent screen sleep on the reader'],
+        'reader_awake_unavailable' => ['text' => 'Le maintien de l’écran allumé est indisponible sur cet appareil.', 'context' => 'The browser or device does not currently allow the screen wake lock'],
         'de' => ['text' => 'Allemand', 'context' => 'German target language name'],
         'en' => ['text' => 'Anglais', 'context' => 'English target language name'],
         'zh' => ['text' => 'Chinois', 'context' => 'Chinese target language name'],
@@ -91,15 +116,50 @@ function visioTranslationLanguageOptions(string $locale, Closure $translate): st
 
 function visioTranslationClientMessages(Closure $translate): string
 {
-    $messages = [];
-    foreach (['permission', 'connecting', 'listening', 'reconnecting', 'stopped', 'session_closed',
+    return visioTranslationMessages($translate, ['permission', 'connecting', 'listening', 'reconnecting', 'stopped', 'session_closed',
         'service_error', 'connection_lost', 'connection_timeout', 'microphone_denied', 'microphone_unavailable',
         'microphone_ended', 'https_required', 'unsupported', 'tab_permission', 'tab_required', 'tab_ended',
         'room_listening', 'room_stopped', 'jitsi_connecting', 'jitsi_join_first',
-        'transcript_copied', 'transcript_copy_failed'] as $key) {
+        'transcript_copied', 'transcript_copy_failed']);
+}
+
+function visioTranslationMessages(Closure $translate, array $keys): string
+{
+    $messages = [];
+    foreach ($keys as $key) {
         $messages[$key] = $translate($key);
     }
     return json_encode($messages, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+}
+
+function visioTranslationOpenAiPost(string $endpoint, array $payload, string $apiKey, string $userHash): array
+{
+    $request = curl_init('https://api.openai.com/v1/' . $endpoint);
+    curl_setopt_array($request, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => [
+            'Authorization: Bearer ' . $apiKey,
+            'Content-Type: application/json',
+            'OpenAI-Safety-Identifier: ' . $userHash,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR),
+    ]);
+    $raw = curl_exec($request);
+    $status = (int)curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    if ($status < 200 || $status >= 300) {
+        error_log('Live translation: OpenAI HTTP ' . $status . ', cURL ' . curl_errno($request) . '.');
+    }
+    return [$status, is_string($raw) ? json_decode($raw, true) : null];
+}
+
+function visioTranslationOpenAiError(int $status, Closure $translate): array
+{
+    if ($status === 429) return [429, ['message' => $translate('rate_limit')]];
+    $key = in_array($status, [401, 403, 404], true) ? 'service_denied' : 'service_error';
+    return [502, ['message' => $translate($key)]];
 }
 
 function visioDirectTranslationAvailable(): bool
@@ -130,9 +190,9 @@ function visioDirectTranslationConnection(VideoRoom $room, int $userId, string $
     return ['value' => 'v2.' . visioBase64Url($nonce . $tag . $encrypted), 'url' => $url];
 }
 
-function visioTranslationAccess(int $userId, ?VideoRoom $room = null): array
+function visioTranslationAccess(int $userId, ?VideoRoom $room = null, ?int $organizationId = null): array
 {
-    $organizationId = (int)$room?->get('IDorganization') ?: commonAiContextOrganization($userId);
+    $organizationId ??= (int)$room?->get('IDorganization') ?: commonAiContextOrganization($userId);
     if (!commonAiOrganizationAllows($organizationId)) {
         return ['status' => 403, 'error' => 'organization_blocked'];
     }
