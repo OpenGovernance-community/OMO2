@@ -6,12 +6,16 @@
     const status = form.querySelector('[data-translation-status]');
     const startButton = form.querySelector('button[type="submit"]');
     const stopButton = form.querySelector('[data-translation-stop]');
+    const languageOptions = Array.from(form.querySelectorAll('input[name="languages[]"]'));
+    const originalOption = form.querySelector('[name="transcribe_original"]');
     const copyButton = form.querySelector('[data-translation-copy]');
     const newLinkButton = form.querySelector('[data-translation-new-link]');
     const sharePanel = form.querySelector('[data-translation-share]');
     const link = form.querySelector('[data-translation-share-link]');
     const qr = sharePanel.querySelector('img');
     const output = form.querySelector('[data-translation-output]');
+    const originalPanel = output.querySelector('[data-translation-original]');
+    const textGrid = output.querySelector('[data-translation-text-grid]');
     const meter = form.querySelector('[data-translation-meter]');
     const costValue = meter.querySelector('[data-translation-cost]');
     const durationValue = meter.querySelector('[data-translation-duration]');
@@ -44,23 +48,28 @@
 
     function setCapturing(capturing) {
         form.querySelector('fieldset').disabled = capturing;
+        originalOption.disabled = capturing;
         startButton.disabled = capturing;
         newLinkButton.disabled = capturing;
         stopButton.disabled = !capturing;
         copyButton.hidden = capturing || transcript.value.trim() === '';
     }
 
+    function showRate() {
+        const channels = languageOptions.filter(option => option.checked).length;
+        const withOriginal = channels > 0 && originalOption.checked;
+        channelValue.textContent = channels;
+        perMinuteValue.textContent = usd.format(channels * translationRate + (withOriginal ? transcriptionRate : 0));
+    }
+
     function showMeter(share, currentAudioMs = 0) {
-        const audioMs = share.audioMs + currentAudioMs;
+        const audioMs = (share?.audioMs ?? 0) + currentAudioMs;
+        const originalAudioMs = (share?.originalAudioMs ?? 0) + (share?.transcribeOriginal ? currentAudioMs : 0);
         const seconds = Math.floor(audioMs / 1000);
-        const channels = share.languages.length;
-        const perMinute = channels * translationRate + transcriptionRate;
-        costValue.textContent = usd.format(perMinute * audioMs / 60000);
+        const translationPerMinute = (share?.languages.length ?? 0) * translationRate;
+        costValue.textContent = usd.format((translationPerMinute * audioMs + transcriptionRate * originalAudioMs) / 60000);
         durationValue.textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
             .map(value => String(value).padStart(2, '0')).join(':');
-        channelValue.textContent = channels;
-        perMinuteValue.textContent = usd.format(perMinute);
-        meter.hidden = false;
     }
 
     function storeShare() {
@@ -94,14 +103,19 @@
                 const url = new URL(cached.url, location.href);
                 if (url.origin === location.origin && url.pathname === '/visio/suivre.php'
                     && /^[A-Za-z0-9_-]{43}$/.test(url.hash.slice(1))) {
-                    share = {...cached, audioMs: Number.isFinite(cached.audioMs) ? Math.max(0, cached.audioMs) : 0};
+                    const audioMs = Number.isFinite(cached.audioMs) ? Math.max(0, cached.audioMs) : 0;
+                    // Older saved shares transcribed the original for their entire duration.
+                    const originalAudioMs = Number.isFinite(cached.originalAudioMs)
+                        ? Math.min(audioMs, Math.max(0, cached.originalAudioMs)) : audioMs;
+                    share = {...cached, audioMs, originalAudioMs, transcribeOriginal: cached.transcribeOriginal === true};
                 }
             }
         } catch {
             // Ignore unavailable or unusable storage.
         }
         if (share) {
-            for (const checkbox of form.querySelectorAll('input[name="languages[]"]')) {
+            originalOption.checked = share.transcribeOriginal;
+            for (const checkbox of languageOptions) {
                 checkbox.checked = share.languages.includes(checkbox.value);
             }
         }
@@ -236,7 +250,9 @@
         clearInterval(session.meterTimer);
         for (const channel of session.channels) clearTimeout(channel.disconnectTimer);
         if (session.micStartedAt !== undefined) {
-            session.share.audioMs += performance.now() - session.micStartedAt;
+            const elapsedMs = performance.now() - session.micStartedAt;
+            session.share.audioMs += elapsedMs;
+            if (session.share.transcribeOriginal) session.share.originalAudioMs += elapsedMs;
             session.micStartedAt = undefined;
             if (session.share === savedShare) storeShare();
             showMeter(session.share);
@@ -283,6 +299,8 @@
     function startBroadcast(session, languages, track) {
         clearTimeout(session.connectionTimer);
         output.hidden = false;
+        originalPanel.hidden = !session.share.transcribeOriginal;
+        textGrid.classList.toggle('generic-form-grid--pair', session.share.transcribeOriginal);
         original.value = '';
         text.setLanguages(languages, true);
         session.ready = true;
@@ -352,7 +370,9 @@
     }
 
     async function connect(session, track, languages, resumeToken) {
-        const fields = formData('start', null, {continuous: '1', resume_token: resumeToken});
+        const fields = formData('start', null, {
+            continuous: '1', resume_token: resumeToken, transcribe_original: session.transcribeOriginal ? '1' : '0',
+        });
         for (const code of languages) fields.append('languages[]', code);
         const share = await post(fields, session.abort.signal);
         session.id = share.id;
@@ -361,12 +381,17 @@
         if (active !== session || session.stopping) return;
         if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
         const previousShare = savedShare?.url === share.url ? savedShare : null;
+        const transcribeOriginal = share.transcribeOriginal !== false;
         session.share = {
             url: share.url, qr: previousShare?.qr ?? share.qr, expiresAt: share.expiresAt,
-            languages, audioMs: previousShare?.audioMs ?? 0,
+            languages, audioMs: previousShare?.audioMs ?? 0, originalAudioMs: previousShare?.originalAudioMs ?? 0,
+            transcribeOriginal,
         };
+        originalOption.checked = transcribeOriginal;
         setShare(session.share);
-        await Promise.all(languages.map((code, index) => connectChannel(session, track, code, share.secrets[code], index === 0)));
+        showRate();
+        await Promise.all(languages.map((code, index) =>
+            connectChannel(session, track, code, share.secrets[code], transcribeOriginal && index === 0)));
         if (active === session && !session.stopping) startBroadcast(session, languages, track);
     }
 
@@ -377,12 +402,24 @@
 
     meter.querySelector('[data-translation-cost-rates]').textContent = labels.cost_rates
         .replace('{translation}', usd.format(translationRate)).replace('{transcription}', usd.format(transcriptionRate));
+    showMeter(null);
     restoreShare();
     setCapturing(false);
+    showRate();
+    meter.hidden = false;
+    form.addEventListener('change', ({target}) => {
+        if (active) return;
+        if (target === originalOption && savedShare) {
+            savedShare.transcribeOriginal = originalOption.checked;
+            storeShare();
+        }
+        if (target === originalOption || languageOptions.includes(target)) showRate();
+    });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (active) return;
-        const languages = new FormData(form).getAll('languages[]');
+        const options = new FormData(form);
+        const languages = options.getAll('languages[]');
         if (!languages.length) {
             showStatus(labels.targets_required);
             return;
@@ -390,7 +427,7 @@
         const resumeToken = event.submitter !== newLinkButton && savedShare
             ? new URL(savedShare.url, location.href).hash.slice(1) : '';
         const session = {
-            abort: new AbortController(), channels: [], pending: {},
+            abort: new AbortController(), channels: [], pending: {}, transcribeOriginal: options.has('transcribe_original'),
         };
         active = session;
         setCapturing(true);

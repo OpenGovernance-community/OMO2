@@ -174,6 +174,10 @@ if ($isPost) {
                         <?php endforeach; ?>
                     </div>
                 </fieldset>
+                <label class="generic-checkbox">
+                    <input type="checkbox" name="transcribe_original" value="1">
+                    <?= $escape($translate('include_original')) ?>
+                </label>
                 <div class="generic-action-row generic-action-row--start">
                     <button type="submit" class="generic-action-button generic-action-button--main" disabled><?= $escape($translate('start')) ?></button>
                     <button type="button" class="generic-action-button" data-translation-stop disabled><?= $escape($translate('stop')) ?></button>
@@ -225,8 +229,8 @@ if ($isPost) {
                         <label class="generic-form-label" for="translation-language"><?= $escape($translate('reader_language')) ?></label>
                         <select id="translation-language" class="generic-form-control"></select>
                     </div>
-                    <div class="generic-form-grid generic-form-grid--pair">
-                        <div class="generic-form-field">
+                    <div class="generic-form-grid" data-translation-text-grid>
+                        <div class="generic-form-field" data-translation-original hidden>
                             <label class="generic-form-label" for="translation-original"><?= $escape($translate('original_transcript')) ?></label>
                             <textarea id="translation-original" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('original_placeholder')) ?>" dir="auto" translate="no" readonly></textarea>
                         </div>

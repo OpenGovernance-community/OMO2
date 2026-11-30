@@ -31,7 +31,8 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
     }
 
     if (($input['continuous'] ?? '') === '1') {
-        [$status, $secrets] = visioRealtimeTranslationSecrets($languages, $access['key'], $userHash);
+        $transcribeOriginal = ($input['transcribe_original'] ?? '1') === '1';
+        [$status, $secrets] = visioRealtimeTranslationSecrets($languages, $access['key'], $userHash, $transcribeOriginal);
         if ($secrets === null) return visioTranslationOpenAiError($status, $translate);
         $resumeToken = $input['resume_token'] ?? null;
         // A client that sends this field includes the generation in subsequent requests.
@@ -42,7 +43,9 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
             $resumeToken = visioBase64Url(random_bytes(32));
             $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $resumeToken, true, $resumable);
         }
-        return [200, visioTranslationShareDetails($share, $resumeToken) + ['secrets' => $secrets]];
+        return [200, visioTranslationShareDetails($share, $resumeToken) + [
+            'secrets' => $secrets, 'transcribeOriginal' => $transcribeOriginal,
+        ]];
     }
 
     // Hosts with the previous version of the page may still start and finish a broadcast.
@@ -80,14 +83,14 @@ function visioTranslationShareDetails(VideoTranslation $share, string $token): a
     ];
 }
 
-function visioRealtimeTranslationSecrets(array $languages, string $apiKey, string $userHash): array
+function visioRealtimeTranslationSecrets(array $languages, string $apiKey, string $userHash, bool $transcribeOriginal): array
 {
     $multi = curl_multi_init();
     $requests = [];
     try {
         foreach ($languages as $index => $language) {
             $audio = ['input' => ['noise_reduction' => ['type' => 'far_field']], 'output' => ['language' => $language]];
-            if ($index === 0) $audio['input']['transcription'] = ['model' => 'gpt-live-transcribe'];
+            if ($transcribeOriginal && $index === 0) $audio['input']['transcription'] = ['model' => 'gpt-live-transcribe'];
             $request = visioTranslationOpenAiRequest('realtime/translations/client_secrets', [
                 'expires_after' => ['anchor' => 'created_at', 'seconds' => 60],
                 'session' => ['model' => 'gpt-realtime-translate', 'audio' => $audio],
