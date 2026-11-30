@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. La transcription originale peut être utilisée seule sur la page hôte. Le compteur affiche son tarif dès la sélection de cette option.
+
 - Visioconférence. Le tarif estimé par minute s’affiche avant le démarrage du micro et se recalcule dès qu’une langue ou l’option de transcription originale change.
 
 - Visioconférence. La transcription originale devient facultative. Le compteur ajoute son tarif pour les périodes où elle est activée.

@@ -15,6 +15,8 @@
     const qr = sharePanel.querySelector('img');
     const output = form.querySelector('[data-translation-output]');
     const originalPanel = output.querySelector('[data-translation-original]');
+    const translatedPanel = output.querySelector('[data-translation-translated]');
+    const readerLanguage = output.querySelector('[data-translation-reader-language]');
     const textGrid = output.querySelector('[data-translation-text-grid]');
     const meter = form.querySelector('[data-translation-meter]');
     const costValue = meter.querySelector('[data-translation-cost]');
@@ -57,9 +59,9 @@
 
     function showRate() {
         const channels = languageOptions.filter(option => option.checked).length;
-        const withOriginal = channels > 0 && originalOption.checked;
         channelValue.textContent = channels;
-        perMinuteValue.textContent = usd.format(channels * translationRate + (withOriginal ? transcriptionRate : 0));
+        perMinuteValue.textContent = usd.format(channels * translationRate + (originalOption.checked ? transcriptionRate : 0));
+        if (!active) sharePanel.hidden = !savedShare || channels === 0;
     }
 
     function showMeter(share, currentAudioMs = 0) {
@@ -192,29 +194,38 @@
         let event;
         try { event = JSON.parse(data); }
         catch { return; }
+        const transcriptionOnly = channel.code === null;
+        const sourceDelta = transcriptionOnly ? 'conversation.item.input_audio_transcription.delta' : 'session.input_transcript.delta';
         if (debugDeltas && event.type === 'session.output_transcript.delta') {
             console.log('Realtime', channel.code, JSON.stringify(event.delta));
         }
         if (event.type === 'session.closed') {
             channel.finish?.();
             if (!session.stopping) void stop(session, labels.connection_lost);
-        } else if (event.type === 'error') {
+        } else if (event.type === 'error' || (transcriptionOnly && event.type === 'conversation.item.input_audio_transcription.failed')) {
             channel.finish?.();
-            void stop(session, labels.service_error);
+            if (!(transcriptionOnly && session.stopping && event.error?.code === 'input_audio_buffer_commit_empty')) {
+                void stop(session, labels.service_error);
+            }
+        } else if (transcriptionOnly && event.type === 'conversation.item.input_audio_transcription.completed') {
+            if (session.ready && typeof event.transcript === 'string' && event.transcript !== '') {
+                window.visioUpdateTranscript(original, event.transcript);
+            }
+            channel.finish?.();
         } else if (session.ready && typeof event.delta === 'string' && event.delta !== '') {
-            if (event.type === 'session.output_transcript.delta') {
+            if (!transcriptionOnly && event.type === 'session.output_transcript.delta') {
                 const {code} = channel;
                 // A restarted microphone opens a new stream after any previously published text.
                 const separator = channel.needsSessionSeparator && !/^\s/u.test(event.delta) ? ' ' : '';
                 session.pending[code] = (session.pending[code] || '') + separator + event.delta;
                 channel.needsSessionSeparator = false;
-            } else if (event.type === 'session.input_transcript.delta' && channel.source) {
+            } else if (channel.source && event.type === sourceDelta) {
                 window.visioUpdateTranscript(original, original.value + event.delta);
             }
         }
     }
 
-    function finishTranslation(channel) {
+    function finishChannel(channel) {
         if (channel.events.readyState !== 'open') return;
         return new Promise(resolve => {
             const timer = setTimeout(() => channel.finish(), 6000);
@@ -224,7 +235,8 @@
                 resolve();
             };
             try {
-                channel.events.send(JSON.stringify({type: 'session.close'}));
+                const type = channel.code === null ? 'input_audio_buffer.commit' : 'session.close';
+                channel.events.send(JSON.stringify({type}));
             } catch {
                 channel.finish();
             }
@@ -275,7 +287,7 @@
         stopCapture(session);
         if (session.ready && !error) {
             showStatus(labels.share_finishing);
-            await Promise.all(session.channels.map(finishTranslation));
+            await Promise.all(session.channels.map(finishChannel));
         }
         closeConnections(session);
         if (session.ready) await flushPending(session);
@@ -298,15 +310,24 @@
 
     function startBroadcast(session, languages, track) {
         clearTimeout(session.connectionTimer);
+        const translating = languages.length > 0;
         output.hidden = false;
         originalPanel.hidden = !session.share.transcribeOriginal;
-        textGrid.classList.toggle('generic-form-grid--pair', session.share.transcribeOriginal);
+        translatedPanel.hidden = !translating;
+        readerLanguage.hidden = !translating;
+        textGrid.classList.toggle('generic-form-grid--pair', translating && session.share.transcribeOriginal);
         original.value = '';
-        text.setLanguages(languages, true);
+        if (translating) {
+            text.setLanguages(languages, true);
+            session.lastContact = Date.now();
+            session.publishTimer = setInterval(() => flushPending(session), 500);
+            session.heartbeat = setInterval(() => renew(session), 25000);
+        } else {
+            sharePanel.hidden = true;
+            transcript.value = '';
+            showMeter(session.share);
+        }
         session.ready = true;
-        session.lastContact = Date.now();
-        session.publishTimer = setInterval(() => flushPending(session), 500);
-        session.heartbeat = setInterval(() => renew(session), 25000);
         track.enabled = true;
         session.micStartedAt = performance.now();
         session.meterTimer = setInterval(() => showMeter(session.share, performance.now() - session.micStartedAt), 1000);
@@ -343,7 +364,8 @@
 
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
-        const answer = await fetch('https://api.openai.com/v1/realtime/translations/calls', {
+        const endpoint = code === null ? 'realtime/calls' : 'realtime/translations/calls';
+        const answer = await fetch('https://api.openai.com/v1/' + endpoint, {
             method: 'POST',
             headers: {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/sdp'},
             body: offer.sdp,
@@ -379,19 +401,25 @@
         session.generation = share.generation;
         session.sequence = share.sequence;
         if (active !== session || session.stopping) return;
-        if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
-        const previousShare = savedShare?.url === share.url ? savedShare : null;
-        const transcribeOriginal = share.transcribeOriginal !== false;
-        session.share = {
-            url: share.url, qr: previousShare?.qr ?? share.qr, expiresAt: share.expiresAt,
-            languages, audioMs: previousShare?.audioMs ?? 0, originalAudioMs: previousShare?.originalAudioMs ?? 0,
-            transcribeOriginal,
-        };
-        originalOption.checked = transcribeOriginal;
-        setShare(session.share);
-        showRate();
-        await Promise.all(languages.map((code, index) =>
-            connectChannel(session, track, code, share.secrets[code], transcribeOriginal && index === 0)));
+        if (languages.length === 0) {
+            if (typeof share.value !== 'string' || share.value === '') throw new Error(labels.service_error);
+            session.share = {languages, audioMs: 0, originalAudioMs: 0, transcribeOriginal: true};
+            await connectChannel(session, track, null, share.value, true);
+        } else {
+            if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
+            const previousShare = savedShare?.url === share.url ? savedShare : null;
+            const transcribeOriginal = share.transcribeOriginal !== false;
+            session.share = {
+                url: share.url, qr: previousShare?.qr ?? share.qr, expiresAt: share.expiresAt,
+                languages, audioMs: previousShare?.audioMs ?? 0, originalAudioMs: previousShare?.originalAudioMs ?? 0,
+                transcribeOriginal,
+            };
+            originalOption.checked = transcribeOriginal;
+            setShare(session.share);
+            showRate();
+            await Promise.all(languages.map((code, index) =>
+                connectChannel(session, track, code, share.secrets[code], transcribeOriginal && index === 0)));
+        }
         if (active === session && !session.stopping) startBroadcast(session, languages, track);
     }
 
@@ -420,14 +448,15 @@
         if (active) return;
         const options = new FormData(form);
         const languages = options.getAll('languages[]');
-        if (!languages.length) {
+        const transcribeOriginal = options.has('transcribe_original');
+        if (!languages.length && !transcribeOriginal) {
             showStatus(labels.targets_required);
             return;
         }
-        const resumeToken = event.submitter !== newLinkButton && savedShare
+        const resumeToken = languages.length && event.submitter !== newLinkButton && savedShare
             ? new URL(savedShare.url, location.href).hash.slice(1) : '';
         const session = {
-            abort: new AbortController(), channels: [], pending: {}, transcribeOriginal: options.has('transcribe_original'),
+            abort: new AbortController(), channels: [], pending: {}, transcribeOriginal,
         };
         active = session;
         setCapturing(true);

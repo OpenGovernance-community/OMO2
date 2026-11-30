@@ -225,7 +225,7 @@ if ($isPost) {
                     </div>
                 </section>
                 <div class="generic-form-stack" data-translation-output hidden>
-                    <div class="generic-form-field">
+                    <div class="generic-form-field" data-translation-reader-language>
                         <label class="generic-form-label" for="translation-language"><?= $escape($translate('reader_language')) ?></label>
                         <select id="translation-language" class="generic-form-control"></select>
                     </div>
@@ -234,7 +234,7 @@ if ($isPost) {
                             <label class="generic-form-label" for="translation-original"><?= $escape($translate('original_transcript')) ?></label>
                             <textarea id="translation-original" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('original_placeholder')) ?>" dir="auto" translate="no" readonly></textarea>
                         </div>
-                        <div class="generic-form-field">
+                        <div class="generic-form-field" data-translation-translated>
                             <label class="generic-form-label" for="translation-text"><?= $escape($translate('transcript')) ?></label>
                             <textarea id="translation-text" class="generic-form-control" rows="10" placeholder="<?= $escape($translate('placeholder')) ?>" translate="no" readonly></textarea>
                             <div class="generic-action-row generic-action-row--start">

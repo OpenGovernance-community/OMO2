@@ -9,8 +9,10 @@ use dbObject\VideoTranslationChunk;
 
 function visioStartTranslationBroadcast(array $input, int $userId, Closure $translate): array
 {
-    $languages = $input['languages'] ?? null;
-    if (!is_array($languages) || $languages === [] || count($languages) > count(VISIO_TRANSLATION_LANGUAGES)) {
+    $languages = $input['languages'] ?? [];
+    $continuous = ($input['continuous'] ?? '') === '1';
+    $transcriptionOnly = $continuous && $languages === [] && ($input['transcribe_original'] ?? '') === '1';
+    if (!is_array($languages) || ($languages === [] && !$transcriptionOnly) || count($languages) > count(VISIO_TRANSLATION_LANGUAGES)) {
         return [422, ['message' => $translate('targets_required')]];
     }
     foreach ($languages as $language) {
@@ -30,7 +32,7 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
         return [429, ['message' => $translate('rate_limit')]];
     }
 
-    if (($input['continuous'] ?? '') === '1') {
+    if ($continuous && !$transcriptionOnly) {
         $transcribeOriginal = ($input['transcribe_original'] ?? '1') === '1';
         [$status, $secrets] = visioRealtimeTranslationSecrets($languages, $access['key'], $userHash, $transcribeOriginal);
         if ($secrets === null) return visioTranslationOpenAiError($status, $translate);
@@ -48,7 +50,7 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
         ]];
     }
 
-    // Hosts with the previous version of the page may still start and finish a broadcast.
+    // Use the same transcription session as hosts running the previous version of the page.
     [$status, $data] = visioTranslationOpenAiPost('realtime/client_secrets', [
         'expires_after' => ['anchor' => 'created_at', 'seconds' => 60],
         'session' => [
@@ -63,6 +65,7 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
     if ($status < 200 || $status >= 300 || !is_string($data['value'] ?? null) || $data['value'] === '') {
         return visioTranslationOpenAiError($status, $translate);
     }
+    if ($transcriptionOnly) return [200, ['value' => $data['value']]];
 
     $token = visioBase64Url(random_bytes(32));
     $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $token);
