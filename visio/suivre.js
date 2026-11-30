@@ -84,7 +84,7 @@
                 loaded = true;
                 void updateWakeLock();
             }
-            text.append(stream.chunks);
+            text.update(after + 1, stream.chunks, stream.previous);
             after = stream.after;
             done = !stream.active && !stream.more;
             delay = stream.more ? 0 : delay;

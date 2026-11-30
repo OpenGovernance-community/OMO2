@@ -40,13 +40,34 @@ try {
     translationCheck($loaded->append(2, $first) === null, 'A gap in the sequence is rejected.');
     translationCheck($loaded->append(1, $first) === $first, 'Publish the first part in every language.');
     translationCheck($loaded->append(1, ['fr' => 'Doublon']) === $first, 'An interrupted response can be retried safely.');
-    for ($sequence = 2; $sequence <= 27; $sequence++) {
+    $page = VideoTranslation::readForGuest($token, 0);
+    translationCheck($page['chunks'] === [$first] && $page['previous'] === null, 'Show the provisional fragment immediately.');
+
+    $firstRevision = ['fr' => 'À très bientôt, tout le monde !', 'de' => 'Bis sehr bald, zusammen!', 'it' => 'A prestissimo, a tutti!'];
+    $second = ['fr' => 'Merci.', 'de' => 'Danke.', 'it' => 'Grazie.'];
+    translationCheck($loaded->append(2, $second, $firstRevision) === $second, 'Publish the second part with a revision of the first.');
+    $page = VideoTranslation::readForGuest($token, 1);
+    translationCheck($page['previous'] === $firstRevision && $page['chunks'] === [$second] && $page['after'] === 2,
+        'A connected reader gets the revised first part and the provisional second part together.');
+    $page = VideoTranslation::readForGuest($token, 2);
+    translationCheck($page['previous'] === null && $page['chunks'] === [], 'An idle poll sends no repeated revision.');
+    translationCheck($loaded->append(2, $first, $first) === $second, 'Retrying a publication returns its stored text.');
+    translationCheck($loaded->append(4, $first, $first) === null, 'A gap cannot modify a stored fragment.');
+    translationCheck(VideoTranslationChunk::findTranslations($id, 1) === $firstRevision, 'Retries preserve the finalized revision.');
+
+    $secondRevision = ['fr' => 'Merci beaucoup.', 'de' => 'Vielen Dank.', 'it' => 'Grazie mille.'];
+    translationCheck($loaded->append(3, $first, $secondRevision) === $first, 'Revise the latest fragment when the next part comes in.');
+    $page = VideoTranslation::readForGuest($token, 1);
+    translationCheck($page['previous'] === $firstRevision && $page['chunks'] === [$secondRevision, $first],
+        'A reader catching up gets the latest revision for each affected fragment.');
+    for ($sequence = 4; $sequence <= 27; $sequence++) {
         translationCheck($loaded->append($sequence, $first) === $first, 'Publish later fragments in order.');
     }
 
     $page = VideoTranslation::readForGuest($token, 0);
     translationCheck($page['active'] && $page['languages'] === ['fr', 'de', 'it'], 'The reader sees exactly the selected languages.');
-    translationCheck($page['after'] === 25 && $page['more'] && $page['chunks'][0] === $first, 'The reader gets a bounded batch with intact UTF-8.');
+    translationCheck($page['after'] === 25 && $page['more'] && $page['chunks'][0] === $firstRevision && $page['chunks'][1] === $secondRevision,
+        'A reader joining late gets the latest text and a bounded batch with intact UTF-8.');
     $page = VideoTranslation::readForGuest($token, $page['after']);
     translationCheck($page['after'] === 27 && !$page['more'] && count($page['chunks']) === 2, 'The reader resumes from the cursor.');
 
@@ -54,7 +75,8 @@ try {
     $loaded->keepAlive();
     $page = VideoTranslation::readForGuest($token, 26);
     translationCheck(!$page['active'] && $page['chunks'] === [$first], 'The finished broadcast remains readable and cannot restart.');
-    translationCheck($loaded->append(28, $first) === null, 'A finished broadcast refuses new fragments.');
+    translationCheck($loaded->append(28, $first, $firstRevision) === null, 'A finished broadcast refuses new fragments and revisions.');
+    translationCheck(VideoTranslationChunk::findTranslations($id, 27) === $first, 'The last available version stays readable at the end.');
 
     $loaded = VideoTranslation::findForOwner($id, $ownerId);
     $loaded->set('expires_at', new DateTimeImmutable('-1 minute', new DateTimeZone('UTC')));

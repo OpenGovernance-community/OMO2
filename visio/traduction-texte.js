@@ -14,8 +14,15 @@
             displayed = language.value;
             const channel = channels.get(displayed);
             transcript.lang = displayed;
-            transcript.value = channel.text;
+            transcript.value = channel.fragments.filter(Boolean).join(' ');
             transcript.scrollTop = channel.scroll ?? transcript.scrollHeight;
+        }
+
+        function setFragment(sequence, translations) {
+            for (const [code, text] of Object.entries(translations)) {
+                const channel = channels.get(code);
+                if (channel && typeof text === 'string') channel.fragments[sequence - 1] = text;
+            }
         }
 
         language.addEventListener('change', showLanguage);
@@ -25,7 +32,7 @@
                 channels.clear();
                 displayed = '';
                 const options = codes.map(code => {
-                    channels.set(code, {text: '', scroll: null});
+                    channels.set(code, {fragments: [], scroll: null});
                     const option = new Option(labels[code] || code, code);
                     if (typeof Intl.DisplayNames === 'function') {
                         option.textContent = new Intl.DisplayNames([code], {type: 'language'}).of(code);
@@ -39,22 +46,17 @@
                 language.value = preferred.find(code => channels.has(code)) || codes[0];
                 showLanguage();
             },
-            append(chunks) {
-                const channel = channels.get(displayed);
-                const oldText = channel.text;
-                for (const chunk of chunks) {
-                    for (const [code, text] of Object.entries(chunk)) {
-                        const target = channels.get(code);
-                        if (!target || typeof text !== 'string' || !text) continue;
-                        target.text += (target.text ? ' ' : '') + text;
-                    }
-                }
-                if (channel.text === oldText) return;
+            update(sequence, chunks, previous) {
+                if (chunks.length === 0) return;
+                if (sequence > 1 && previous) setFragment(sequence - 1, previous);
+                chunks.forEach((chunk, index) => setFragment(sequence + index, chunk));
+                const nextText = channels.get(displayed).fragments.filter(Boolean).join(' ');
+                if (nextText === transcript.value) return;
 
                 const follow = atEnd();
                 const top = transcript.scrollTop;
                 const {selectionStart, selectionEnd, selectionDirection} = transcript;
-                transcript.value = channel.text;
+                transcript.value = nextText;
                 if (selectionStart !== selectionEnd) {
                     transcript.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
                 }

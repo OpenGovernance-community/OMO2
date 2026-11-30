@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. Le texte traduit apparaît dès la première version. À l’arrivée du fragment suivant, la traduction du précédent est révisée avec la suite de la phrase et corrigée directement sur les écrans de lecture.
+
 - Visioconférence. La traduction en direct privilégie les pauses de la parole. Elle utilise les derniers passages pour raccorder les phrases et réduire les répétitions et les majuscules dues au découpage.
 
 - Visioconférence. Un seul micro alimente plusieurs langues de traduction en direct. Les participants peuvent scanner un code QR pour lire le texte sans compte, changer de langue ou de taille de texte et garder leur écran allumé. Le lien reste valable 24 heures pour la relecture.

@@ -45,20 +45,38 @@ class VideoTranslationChunk extends DbObject
         return null;
     }
 
-    public static function readAfter(int $id, int $after): array
+    public static function replace(int $id, int $sequence, array $translations): void
     {
+        if (!self::execute('UPDATE video_translation_chunk SET translations = :translations
+            WHERE IDvideo_translation = :id AND sequence = :sequence', [
+                'id' => $id, 'sequence' => $sequence,
+                'translations' => json_encode($translations, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ])) {
+            throw new \RuntimeException('Could not revise translation fragment.');
+        }
+    }
+
+    public static function readAfter(int $id, int $after, bool $withPrevious = false): array
+    {
+        $includePrevious = $withPrevious && $after > 0;
         $rows = self::fetchAll('SELECT sequence, translations FROM video_translation_chunk
             WHERE IDvideo_translation = :id AND sequence > :after ORDER BY sequence LIMIT :limit',
-            ['id' => $id, 'after' => $after, 'limit' => self::PAGE_SIZE + 1]);
+            ['id' => $id, 'after' => $includePrevious ? $after - 1 : $after,
+                'limit' => self::PAGE_SIZE + 1 + (int)$includePrevious]);
         if ($rows === false) throw new \RuntimeException('Could not read translation fragments.');
 
+        $previous = null;
+        if ($includePrevious && (int)($rows[0]['sequence'] ?? 0) === $after) {
+            $row = array_shift($rows);
+            if ($rows !== []) $previous = json_decode($row['translations'], true, 512, JSON_THROW_ON_ERROR);
+        }
         $more = count($rows) > self::PAGE_SIZE;
-        if ($more) array_pop($rows);
+        if ($more) $rows = array_slice($rows, 0, self::PAGE_SIZE);
         $chunks = [];
         foreach ($rows as $row) {
             $after = (int)$row['sequence'];
             $chunks[] = json_decode($row['translations'], true, 512, JSON_THROW_ON_ERROR);
         }
-        return ['chunks' => $chunks, 'after' => $after, 'more' => $more];
+        return ['chunks' => $chunks, 'after' => $after, 'more' => $more, 'previous' => $previous];
     }
 }

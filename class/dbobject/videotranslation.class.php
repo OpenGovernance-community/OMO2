@@ -90,8 +90,8 @@ class VideoTranslation extends DbObject
         }
     }
 
-    // Advance the cursor and insert the text together. A retry returns the same fragment.
-    public function append(int $sequence, array $translations): ?array
+    // Revise the previous fragment and publish the next one in the same transaction.
+    public function append(int $sequence, array $translations, ?array $previous = null): ?array
     {
         $pdo = self::getPdo();
         $ownTransaction = !$pdo->inTransaction();
@@ -106,8 +106,12 @@ class VideoTranslation extends DbObject
             $affected = $statement->rowCount();
             $statement->closeCursor();
             self::finishSqlPerformanceStatement($statement, 'execute', true, $affected);
-            $saved = $affected === 1 ? VideoTranslationChunk::store($id, $sequence, $translations)
-                : VideoTranslationChunk::findTranslations($id, $sequence);
+            if ($affected === 1) {
+                if ($previous !== null && $sequence > 1) VideoTranslationChunk::replace($id, $sequence - 1, $previous);
+                $saved = VideoTranslationChunk::store($id, $sequence, $translations);
+            } else {
+                $saved = VideoTranslationChunk::findTranslations($id, $sequence);
+            }
             if ($ownTransaction) $pdo->commit();
             return $saved;
         } catch (\Throwable $error) {
@@ -118,15 +122,16 @@ class VideoTranslation extends DbObject
 
     public static function readForGuest(string $token, int $after): ?array
     {
-        $row = self::fetchRow('SELECT id, languages, (active_until > UTC_TIMESTAMP()) AS active
+        $row = self::fetchRow('SELECT id, languages, last_sequence, (active_until > UTC_TIMESTAMP()) AS active
             FROM video_translation WHERE token_hash = :token AND expires_at > UTC_TIMESTAMP()',
             ['token' => hash('sha256', $token)]);
         if ($row === false) {
             if (self::getLastDbError() !== null) throw new \RuntimeException('Could not read translation share.');
             return null;
         }
-        return ['languages' => explode(',', $row['languages']), 'active' => (bool)$row['active']]
-            + VideoTranslationChunk::readAfter((int)$row['id'], $after);
+        $page = (int)$row['last_sequence'] > $after ? VideoTranslationChunk::readAfter((int)$row['id'], $after, true)
+            : ['chunks' => [], 'after' => $after, 'more' => false, 'previous' => null];
+        return ['languages' => explode(',', $row['languages']), 'active' => (bool)$row['active']] + $page;
     }
 
     public static function purgeExpired(): int

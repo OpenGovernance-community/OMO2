@@ -77,7 +77,9 @@
                     count += 1;
                 }
                 const body = formData('publish', {
-                    id: session.id, sequence: session.sequence, text: fragment, context: session.previous.join('\n'),
+                    id: session.id, sequence: session.sequence, text: fragment,
+                    previous_text: session.previous.at(-1) ?? '',
+                    context: session.previous.slice(0, -1).join('\n'),
                 });
                 let result;
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -95,9 +97,9 @@
                 session.queue.splice(0, count);
                 session.previous.push(fragment);
                 if (session.previous.length > 3) session.previous.shift();
-                while (encoder.encode(session.previous.join('\n')).length > 2400) session.previous.shift();
+                while (encoder.encode(session.previous.slice(0, -1).join('\n')).length > 2400) session.previous.shift();
+                text.update(session.sequence, [result.translations], result.previous);
                 session.sequence += 1;
-                text.append([result.translations]);
             }
         } catch {
             if (active === session) void stop(session, labels.share_delivery_failed);
