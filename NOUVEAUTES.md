@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. La transcription suit le micro en continu. La traduction reçoit le texte au fil de la parole, par phrases ou par groupes de mots, et la fin est récupérée à l’arrêt.
+
 - Visioconférence. La page hôte affiche la transcription originale du micro à côté du texte traduit pour faciliter la comparaison en direct.
 
 - Visioconférence. Le texte traduit apparaît dès la première version. À l’arrivée du fragment suivant, la traduction du précédent est révisée avec la suite de la phrase et corrigée directement sur les écrans de lecture.

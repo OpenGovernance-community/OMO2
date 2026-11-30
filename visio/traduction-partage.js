@@ -16,7 +16,7 @@
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
     const encoder = new TextEncoder();
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const wordSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, {granularity: 'word'}) : null;
     let active = null;
 
     function showStatus(message = '') {
@@ -57,7 +57,6 @@
 
     function publishTranscript(session, transcriptText) {
         if (transcriptText.trim() === '') return;
-        window.visioUpdateTranscript(original, original.value + (original.value ? '\n' : '') + transcriptText);
         // 600 Unicode scalars fit in the server's 2400-byte fragment limit.
         for (const fragment of transcriptText.match(/[\s\S]{1,600}(?!\S)|[\s\S]{1,600}/gu) || []) {
             const part = fragment.trim();
@@ -109,6 +108,60 @@
         }
     }
 
+    function getTurn(session, id) {
+        if (!session.turns.has(id)) {
+            session.turns.set(id, {text: '', published: 0, firstPending: 0, lastDelta: 0, final: null});
+        }
+        return session.turns.get(id);
+    }
+
+    function showOriginal(session) {
+        const live = Array.from(session.turns.values(), turn => (turn.final ?? turn.text).trim());
+        window.visioUpdateTranscript(original, [session.original, ...live].filter(Boolean).join(' '));
+    }
+
+    function publishAvailableText(session) {
+        const turn = session.turns.values().next().value;
+        if (!turn) return;
+        const pending = turn.text.slice(turn.published);
+        if (pending.trim() === '') return;
+
+        const now = performance.now();
+        let end = 0;
+        // Publish complete sentences or the text already received at a pause.
+        for (const match of pending.matchAll(/[.!?…]+[)"»”’]*(?=\s|$)|[。！？]/gu)) end = match.index + match[0].length;
+        if (now - turn.lastDelta >= 1400) {
+            end = pending.length;
+        } else if (end === 0 && now - turn.firstPending >= 3500) {
+            // The final token may be only the first part of a word.
+            end = /\S+\s*$/u.exec(pending)?.index ?? 0;
+            if (pending.slice(0, end).trim() === '' && wordSegmenter && /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(pending)) {
+                for (const part of wordSegmenter.segment(pending.trimEnd())) end = part.index;
+            }
+        }
+        const ready = pending.slice(0, end);
+        if (ready.trim() === '') return;
+        turn.published += end;
+        turn.firstPending = now;
+        publishTranscript(session, ready);
+    }
+
+    function finishTranscribedTurns(session) {
+        for (const [id, turn] of session.turns) {
+            if (turn.final === null) break;
+            const finalText = turn.final || turn.text.trim();
+            const published = turn.text.slice(0, turn.published);
+            // If the final version changes earlier words, continue from the live text already used.
+            const samePrefix = finalText.slice(0, published.length).toLowerCase() === published.toLowerCase();
+            const remaining = samePrefix ? finalText.slice(published.length) : turn.text.slice(turn.published);
+            publishTranscript(session, remaining);
+            session.original = [session.original, finalText].filter(Boolean).join(' ');
+            session.turns.delete(id);
+            session.completedTurns.add(id);
+        }
+        showOriginal(session);
+    }
+
     function completeCommit(session) {
         if (!session.commit) return;
         const {resolve, timeout} = session.commit;
@@ -126,30 +179,12 @@
         session.commit = {done, resolve, item: '', timeout: setTimeout(() => {
             void stop(session, labels.connection_lost);
         }, 8000)};
-        session.lastCommit = performance.now();
         try {
             session.events.send(JSON.stringify({type: 'input_audio_buffer.commit'}));
         } catch {
             void stop(session, labels.connection_lost);
         }
         return done;
-    }
-
-    function commitAtPause(session) {
-        const now = performance.now();
-        const elapsed = now - session.lastCommit;
-        const analysis = session.analysis;
-        if (analysis?.context.state === 'running' && typeof analysis.analyser.getFloatTimeDomainData === 'function') {
-            const {analyser, samples} = analysis;
-            analyser.getFloatTimeDomainData(samples);
-            let power = 0;
-            for (const amplitude of samples) power += amplitude * amplitude;
-            if (power / samples.length >= 0.008 ** 2) session.lastSpeech = now;
-        }
-
-        // A quiet interval is a better place to commit. Bound the wait during continuous speech.
-        const pause = elapsed >= 900 && session.lastSpeech > session.lastCommit && now - session.lastSpeech >= 350;
-        if (pause || elapsed >= 4000) void commitAudio(session);
     }
 
     function receiveTranscription(session, data) {
@@ -160,10 +195,22 @@
         const commit = session.commit;
         if (event.type === 'input_audio_buffer.committed' && commit) {
             commit.item = event.item_id;
-        } else if (event.type === 'conversation.item.input_audio_transcription.completed'
-            && commit && (!commit.item || commit.item === event.item_id)) {
-            if (typeof event.transcript === 'string') publishTranscript(session, event.transcript);
-            completeCommit(session);
+            if (session.completedTurns.has(commit.item)) completeCommit(session);
+        } else if (event.type === 'conversation.item.input_audio_transcription.delta'
+            && typeof event.item_id === 'string' && typeof event.delta === 'string' && !session.completedTurns.has(event.item_id)) {
+            const turn = getTurn(session, event.item_id);
+            const now = performance.now();
+            if (turn.text.slice(turn.published).trim() === '') turn.firstPending = now;
+            turn.text = (turn.text + event.delta).trimStart();
+            turn.lastDelta = now;
+            showOriginal(session);
+        } else if (event.type === 'conversation.item.input_audio_transcription.completed') {
+            if (!session.completedTurns.has(event.item_id)) {
+                const turn = getTurn(session, event.item_id);
+                turn.final = typeof event.transcript === 'string' ? event.transcript.trim() : '';
+                finishTranscribedTurns(session);
+            }
+            if (commit?.item && commit.item === event.item_id) completeCommit(session);
         } else if (event.type === 'error' && event.error?.code === 'input_audio_buffer_commit_empty') {
             completeCommit(session);
         } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {
@@ -185,10 +232,8 @@
     function clearTimers(session) {
         clearTimeout(session.connectionTimer);
         clearTimeout(session.disconnectTimer);
-        clearInterval(session.audioTimer);
+        clearInterval(session.textTimer);
         clearInterval(session.heartbeat);
-        const context = session.analysis?.context;
-        if (context && context.state !== 'closed') void context.close().catch(() => {});
     }
 
     async function stop(session, error = '') {
@@ -198,13 +243,12 @@
         if (session.stopping) return;
         session.stopping = true;
         stopButton.disabled = true;
-        const stoppedAt = performance.now();
         session.stream?.getTracks().forEach(track => track.stop());
         clearTimers(session);
         if (session.ready && !error) {
             showStatus(labels.share_finishing);
-            await session.commit?.done;
-            if (!session.failure && stoppedAt - session.lastCommit >= 250) await commitAudio(session);
+            await commitAudio(session);
+            for (const turn of session.turns.values()) publishTranscript(session, turn.text.slice(turn.published));
         }
         await session.publishing;
         if (active !== session) return;
@@ -236,9 +280,8 @@
         original.value = '';
         text.setLanguages(languages);
         session.ready = true;
-        session.lastCommit = performance.now();
         session.lastContact = Date.now();
-        session.audioTimer = setInterval(() => commitAtPause(session), 100);
+        session.textTimer = setInterval(() => publishAvailableText(session), 100);
         session.heartbeat = setInterval(() => renew(session), 25000);
         showStatus(labels.listening);
     }
@@ -303,20 +346,13 @@
             showStatus(labels.targets_required);
             return;
         }
-        const session = {abort: new AbortController(), queue: [], sequence: 1, previous: [], lastSpeech: 0};
+        const session = {
+            abort: new AbortController(), queue: [], sequence: 1, previous: [],
+            original: '', turns: new Map(), completedTurns: new Set(),
+        };
         active = session;
         setCapturing(true);
         showStatus(labels.permission);
-        if (AudioContext) {
-            try {
-                const context = new AudioContext();
-                const analyser = context.createAnalyser();
-                session.analysis = {context, analyser, samples: new Float32Array(analyser.fftSize)};
-                void context.resume().catch(() => {});
-            } catch {
-                // Capture and the timed commit still work without an audio analyser.
-            }
-        }
         let stream;
         try {
             stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}});
@@ -331,13 +367,6 @@
             return;
         }
         session.stream = stream;
-        if (session.analysis) {
-            try {
-                session.analysis.context.createMediaStreamSource(stream).connect(session.analysis.analyser);
-            } catch {
-                // A missing input level leaves the timed commit available.
-            }
-        }
         const track = stream.getAudioTracks()[0];
         if (!track) {
             void stop(session, labels.microphone_unavailable);
