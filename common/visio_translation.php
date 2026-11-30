@@ -134,7 +134,7 @@ function visioTranslationMessages(Closure $translate, array $keys): string
     return json_encode($messages, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
 }
 
-function visioTranslationOpenAiPost(string $endpoint, array $payload, string $apiKey, string $userHash): array
+function visioTranslationOpenAiRequest(string $endpoint, array $payload, string $apiKey, string $userHash): CurlHandle
 {
     $request = curl_init('https://api.openai.com/v1/' . $endpoint);
     curl_setopt_array($request, [
@@ -149,12 +149,22 @@ function visioTranslationOpenAiPost(string $endpoint, array $payload, string $ap
         ],
         CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR),
     ]);
-    $raw = curl_exec($request);
+    return $request;
+}
+
+function visioTranslationOpenAiResponse(CurlHandle $request, string|bool|null $raw): array
+{
     $status = (int)curl_getinfo($request, CURLINFO_RESPONSE_CODE);
     if ($status < 200 || $status >= 300) {
         error_log('Live translation: OpenAI HTTP ' . $status . ', cURL ' . curl_errno($request) . '.');
     }
     return [$status, is_string($raw) ? json_decode($raw, true) : null];
+}
+
+function visioTranslationOpenAiPost(string $endpoint, array $payload, string $apiKey, string $userHash): array
+{
+    $request = visioTranslationOpenAiRequest($endpoint, $payload, $apiKey, $userHash);
+    return visioTranslationOpenAiResponse($request, curl_exec($request));
 }
 
 function visioTranslationOpenAiError(int $status, Closure $translate): array

@@ -16,6 +16,7 @@ class VideoTranslation extends DbObject
             [['id', 'last_sequence'], 'safe'],
             [['IDuser', 'IDorganization'], 'fk'],
             [['token_hash', 'languages'], 'string'],
+            [['continuous'], 'boolean'],
             [['active_until', 'expires_at'], 'datetime'],
         ];
     }
@@ -29,13 +30,14 @@ class VideoTranslation extends DbObject
             'IDorganization' => 'Organisation',
             'token_hash' => 'Empreinte du lien',
             'languages' => 'Langues cibles',
+            'continuous' => 'Texte continu',
             'last_sequence' => 'Dernier fragment',
             'active_until' => 'Diffusion active jusqu’à',
             'expires_at' => 'Expiration du lien',
         ];
     }
 
-    public static function createForOwner(int $userId, int $organizationId, array $languages, string $token): self
+    public static function createForOwner(int $userId, int $organizationId, array $languages, string $token, bool $continuous = false): self
     {
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $share = new self();
@@ -43,6 +45,7 @@ class VideoTranslation extends DbObject
         $share->set('IDorganization', $organizationId ?: null);
         $share->set('token_hash', hash('sha256', $token));
         $share->set('languages', implode(',', $languages));
+        $share->set('continuous', $continuous);
         $share->set('active_until', $now->modify('+' . self::LEASE_SECONDS . ' seconds'));
         $share->set('expires_at', $now->modify('+24 hours'));
         if (empty($share->save()['status'])) throw new \RuntimeException('Could not create translation share.');
@@ -72,6 +75,8 @@ class VideoTranslation extends DbObject
     }
 
     public function languages(): array { return explode(',', (string)$this->get('languages')); }
+
+    public function isContinuous(): bool { return (bool)$this->get('continuous'); }
 
     public function keepAlive(): void
     {
@@ -122,16 +127,17 @@ class VideoTranslation extends DbObject
 
     public static function readForGuest(string $token, int $after): ?array
     {
-        $row = self::fetchRow('SELECT id, languages, last_sequence, (active_until > UTC_TIMESTAMP()) AS active
+        $row = self::fetchRow('SELECT id, languages, continuous, last_sequence, (active_until > UTC_TIMESTAMP()) AS active
             FROM video_translation WHERE token_hash = :token AND expires_at > UTC_TIMESTAMP()',
             ['token' => hash('sha256', $token)]);
         if ($row === false) {
             if (self::getLastDbError() !== null) throw new \RuntimeException('Could not read translation share.');
             return null;
         }
-        $page = (int)$row['last_sequence'] > $after ? VideoTranslationChunk::readAfter((int)$row['id'], $after, true)
+        $continuous = (bool)$row['continuous'];
+        $page = (int)$row['last_sequence'] > $after ? VideoTranslationChunk::readAfter((int)$row['id'], $after, !$continuous)
             : ['chunks' => [], 'after' => $after, 'more' => false, 'previous' => null];
-        return ['languages' => explode(',', $row['languages']), 'active' => (bool)$row['active']] + $page;
+        return ['languages' => explode(',', $row['languages']), 'active' => (bool)$row['active'], 'continuous' => $continuous] + $page;
     }
 
     public static function purgeExpired(): int

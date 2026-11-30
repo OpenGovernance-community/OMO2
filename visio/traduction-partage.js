@@ -15,8 +15,6 @@
     const original = document.getElementById('translation-original');
     const transcript = document.getElementById('translation-text');
     const text = window.visioTranslationText(language, transcript, labels);
-    const encoder = new TextEncoder();
-    const wordSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, {granularity: 'word'}) : null;
     let active = null;
 
     function showStatus(message = '') {
@@ -55,38 +53,24 @@
         return result;
     }
 
-    function publishTranscript(session, transcriptText) {
-        if (transcriptText.trim() === '') return;
-        // 600 Unicode scalars fit in the server's 2400-byte fragment limit.
-        for (const fragment of transcriptText.match(/[\s\S]{1,600}(?!\S)|[\s\S]{1,600}/gu) || []) {
-            const part = fragment.trim();
-            if (part) session.queue.push(part);
-        }
-        if (session.queue.length && !session.publishing) {
-            session.publishing = publishPending(session).finally(() => { session.publishing = null; });
-        }
-    }
-
     async function publishPending(session) {
         try {
-            while (active === session && session.queue.length) {
-                let fragment = session.queue[0];
-                let count = 1;
-                while (count < session.queue.length) {
-                    const combined = fragment + ' ' + session.queue[count];
-                    if (encoder.encode(combined).length > 2400) break;
-                    fragment = combined;
-                    count += 1;
+            while (active === session && Object.keys(session.pending).length) {
+                const batch = {};
+                for (const [code, pending] of Object.entries(session.pending)) {
+                    // 600 Unicode scalars fit in the server's 2400-byte limit per language.
+                    const delta = pending.match(/^[\s\S]{1,600}/u)[0];
+                    batch[code] = delta;
+                    if (delta.length < pending.length) session.pending[code] = pending.slice(delta.length);
+                    else delete session.pending[code];
                 }
                 const body = formData('publish', {
-                    id: session.id, sequence: session.sequence, text: fragment,
-                    previous_text: session.previous.at(-1) ?? '',
-                    context: session.previous.slice(0, -1).join('\n'),
+                    id: session.id, sequence: session.sequence, translations: JSON.stringify(batch),
                 });
                 let result;
                 for (let attempt = 0; attempt < 3; attempt++) {
                     try {
-                        const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(18000)]);
+                        const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(8000)]);
                         result = await post(body, signal);
                         break;
                     } catch (error) {
@@ -96,126 +80,60 @@
                 }
                 if (active !== session) return;
                 session.lastContact = Date.now();
-                session.queue.splice(0, count);
-                session.previous.push(fragment);
-                if (session.previous.length > 3) session.previous.shift();
-                while (encoder.encode(session.previous.slice(0, -1).join('\n')).length > 2400) session.previous.shift();
-                text.update(session.sequence, [result.translations], result.previous);
+                text.update(session.sequence, [result.translations]);
                 session.sequence += 1;
             }
         } catch {
-            if (active === session) void stop(session, labels.share_delivery_failed);
-        }
-    }
-
-    function getTurn(session, id) {
-        if (!session.turns.has(id)) {
-            session.turns.set(id, {text: '', published: 0, firstPending: 0, lastDelta: 0, final: null});
-        }
-        return session.turns.get(id);
-    }
-
-    function showOriginal(session) {
-        const live = Array.from(session.turns.values(), turn => (turn.final ?? turn.text).trim());
-        window.visioUpdateTranscript(original, [session.original, ...live].filter(Boolean).join(' '));
-    }
-
-    function publishAvailableText(session) {
-        const turn = session.turns.values().next().value;
-        if (!turn) return;
-        const pending = turn.text.slice(turn.published);
-        if (pending.trim() === '') return;
-
-        const now = performance.now();
-        let end = 0;
-        // Publish complete sentences or the text already received at a pause.
-        for (const match of pending.matchAll(/[.!?…]+[)"»”’]*(?=\s|$)|[。！？]/gu)) end = match.index + match[0].length;
-        if (now - turn.lastDelta >= 1400) {
-            end = pending.length;
-        } else if (end === 0 && now - turn.firstPending >= 3500) {
-            // The final token may be only the first part of a word.
-            end = /\S+\s*$/u.exec(pending)?.index ?? 0;
-            if (pending.slice(0, end).trim() === '' && wordSegmenter && /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(pending)) {
-                for (const part of wordSegmenter.segment(pending.trimEnd())) end = part.index;
+            if (active === session) {
+                session.deliveryFailed = true;
+                void stop(session, labels.share_delivery_failed);
             }
         }
-        const ready = pending.slice(0, end);
-        if (ready.trim() === '') return;
-        turn.published += end;
-        turn.firstPending = now;
-        publishTranscript(session, ready);
     }
 
-    function finishTranscribedTurns(session) {
-        for (const [id, turn] of session.turns) {
-            if (turn.final === null) break;
-            const finalText = turn.final || turn.text.trim();
-            const published = turn.text.slice(0, turn.published);
-            // If the final version changes earlier words, continue from the live text already used.
-            const samePrefix = finalText.slice(0, published.length).toLowerCase() === published.toLowerCase();
-            const remaining = samePrefix ? finalText.slice(published.length) : turn.text.slice(turn.published);
-            publishTranscript(session, remaining);
-            session.original = [session.original, finalText].filter(Boolean).join(' ');
-            session.turns.delete(id);
-            session.completedTurns.add(id);
+    function flushPending(session) {
+        if (!session.publishing && !session.deliveryFailed && Object.keys(session.pending).length) {
+            session.publishing = publishPending(session).finally(() => { session.publishing = null; });
         }
-        showOriginal(session);
+        return session.publishing;
     }
 
-    function completeCommit(session) {
-        if (!session.commit) return;
-        const {resolve, timeout} = session.commit;
-        session.commit = null;
-        clearTimeout(timeout);
-        resolve();
-    }
-
-    function commitAudio(session) {
-        if (session.commit) return session.commit.done;
-        if (session.events?.readyState !== 'open') return;
-
-        let resolve;
-        const done = new Promise(finish => { resolve = finish; });
-        session.commit = {done, resolve, item: '', timeout: setTimeout(() => {
-            void stop(session, labels.connection_lost);
-        }, 8000)};
-        try {
-            session.events.send(JSON.stringify({type: 'input_audio_buffer.commit'}));
-        } catch {
-            void stop(session, labels.connection_lost);
-        }
-        return done;
-    }
-
-    function receiveTranscription(session, data) {
+    function receiveTranslation(session, channel, data) {
         if (active !== session) return;
         let event;
         try { event = JSON.parse(data); }
         catch { return; }
-        const commit = session.commit;
-        if (event.type === 'input_audio_buffer.committed' && commit) {
-            commit.item = event.item_id;
-            if (session.completedTurns.has(commit.item)) completeCommit(session);
-        } else if (event.type === 'conversation.item.input_audio_transcription.delta'
-            && typeof event.item_id === 'string' && typeof event.delta === 'string' && !session.completedTurns.has(event.item_id)) {
-            const turn = getTurn(session, event.item_id);
-            const now = performance.now();
-            if (turn.text.slice(turn.published).trim() === '') turn.firstPending = now;
-            turn.text = (turn.text + event.delta).trimStart();
-            turn.lastDelta = now;
-            showOriginal(session);
-        } else if (event.type === 'conversation.item.input_audio_transcription.completed') {
-            if (!session.completedTurns.has(event.item_id)) {
-                const turn = getTurn(session, event.item_id);
-                turn.final = typeof event.transcript === 'string' ? event.transcript.trim() : '';
-                finishTranscribedTurns(session);
-            }
-            if (commit?.item && commit.item === event.item_id) completeCommit(session);
-        } else if (event.type === 'error' && event.error?.code === 'input_audio_buffer_commit_empty') {
-            completeCommit(session);
-        } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {
+        if (event.type === 'session.closed') {
+            channel.finish?.();
+            if (!session.stopping) void stop(session, labels.connection_lost);
+        } else if (event.type === 'error') {
+            channel.finish?.();
             void stop(session, labels.service_error);
+        } else if (session.ready && typeof event.delta === 'string' && event.delta !== '') {
+            if (event.type === 'session.output_transcript.delta') {
+                const {code} = channel;
+                session.pending[code] = (session.pending[code] || '') + event.delta;
+            } else if (event.type === 'session.input_transcript.delta' && channel.source) {
+                window.visioUpdateTranscript(original, original.value + event.delta);
+            }
         }
+    }
+
+    function finishTranslation(channel) {
+        if (channel.events.readyState !== 'open') return;
+        return new Promise(resolve => {
+            const timer = setTimeout(() => channel.finish(), 6000);
+            channel.finish = () => {
+                clearTimeout(timer);
+                channel.finish = null;
+                resolve();
+            };
+            try {
+                channel.events.send(JSON.stringify({type: 'session.close'}));
+            } catch {
+                channel.finish();
+            }
+        });
     }
 
     async function renew(session) {
@@ -231,15 +149,21 @@
 
     function clearTimers(session) {
         clearTimeout(session.connectionTimer);
-        clearTimeout(session.disconnectTimer);
-        clearInterval(session.textTimer);
+        clearInterval(session.publishTimer);
         clearInterval(session.heartbeat);
+        for (const channel of session.channels) clearTimeout(channel.disconnectTimer);
+    }
+
+    function closeConnections(session) {
+        for (const channel of session.channels) {
+            channel.finish?.();
+            channel.peer.close();
+        }
     }
 
     async function stop(session, error = '') {
         if (active !== session) return;
         session.failure ||= error;
-        if (error) completeCommit(session);
         if (session.stopping) return;
         session.stopping = true;
         stopButton.disabled = true;
@@ -247,14 +171,13 @@
         clearTimers(session);
         if (session.ready && !error) {
             showStatus(labels.share_finishing);
-            await commitAudio(session);
-            for (const turn of session.turns.values()) publishTranscript(session, turn.text.slice(turn.published));
+            await Promise.all(session.channels.map(finishTranslation));
         }
-        await session.publishing;
+        closeConnections(session);
+        if (session.ready) await flushPending(session);
         if (active !== session) return;
 
         session.abort.abort();
-        session.peer?.close();
         if (session.id) {
             try {
                 await post(formData('stop', {id: session.id}), AbortSignal.timeout(4000), true);
@@ -269,8 +192,7 @@
         if (session.failure) notify(session.failure, 'error');
     }
 
-    function startBroadcast(session, share, languages) {
-        if (active !== session || session.stopping) return;
+    function startBroadcast(session, share, languages, track) {
         clearTimeout(session.connectionTimer);
         link.href = share.url;
         qr.hidden = !share.qr;
@@ -278,58 +200,80 @@
         sharePanel.hidden = false;
         output.hidden = false;
         original.value = '';
-        text.setLanguages(languages);
+        text.setLanguages(languages, true);
         session.ready = true;
         session.lastContact = Date.now();
-        session.textTimer = setInterval(() => publishAvailableText(session), 100);
+        session.publishTimer = setInterval(() => flushPending(session), 500);
         session.heartbeat = setInterval(() => renew(session), 25000);
+        track.enabled = true;
         showStatus(labels.listening);
     }
 
-    async function connect(session, track, languages) {
-        const fields = formData('start');
-        for (const code of languages) fields.append('languages[]', code);
+    async function connectChannel(session, track, code, secret, source) {
+        const signal = session.abort.signal;
         const peer = new RTCPeerConnection();
-        session.peer = peer;
-        peer.addTrack(track, session.stream);
         const events = peer.createDataChannel('oai-events');
-        session.events = events;
-        events.addEventListener('message', ({data}) => receiveTranscription(session, data));
-        events.addEventListener('close', () => {
+        const channel = {code, peer, events, source};
+        session.channels.push(channel);
+        peer.addTrack(track, session.stream);
+
+        const connectionLost = () => {
+            channel.finish?.();
             if (!session.stopping) void stop(session, labels.connection_lost);
-            else completeCommit(session);
-        });
-        events.addEventListener('error', () => { if (!session.stopping) void stop(session, labels.connection_lost); });
+        };
+        events.addEventListener('message', ({data}) => receiveTranslation(session, channel, data));
+        events.addEventListener('close', connectionLost);
+        events.addEventListener('error', connectionLost);
         peer.addEventListener('connectionstatechange', () => {
             if (active !== session || session.stopping) return;
-            clearTimeout(session.disconnectTimer);
+            clearTimeout(channel.disconnectTimer);
             if (peer.connectionState === 'disconnected') {
                 showStatus(labels.reconnecting);
-                session.disconnectTimer = setTimeout(() => stop(session, labels.connection_lost), 8000);
+                channel.disconnectTimer = setTimeout(connectionLost, 8000);
             } else if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
-                void stop(session, labels.connection_lost);
-            } else if (peer.connectionState === 'connected' && session.ready) {
+                connectionLost();
+            } else if (session.ready && session.channels.every(({peer}) => peer.connectionState === 'connected')) {
                 showStatus(labels.listening);
             }
         });
 
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
-        if (session.stopping) return;
-        const signal = session.abort.signal;
-        const share = await post(fields, signal);
-        session.id = share.id;
-        if (active !== session || session.stopping) return;
-        events.addEventListener('open', () => startBroadcast(session, share, languages), {once: true});
-        const answer = await fetch('https://api.openai.com/v1/realtime/calls', {
+        const answer = await fetch('https://api.openai.com/v1/realtime/translations/calls', {
             method: 'POST',
-            headers: {Authorization: 'Bearer ' + share.value, 'Content-Type': 'application/sdp'},
+            headers: {Authorization: 'Bearer ' + secret, 'Content-Type': 'application/sdp'},
             body: offer.sdp,
             signal,
         });
         if (!answer.ok) throw new Error(labels.service_error);
         const sdp = await answer.text();
-        if (active === session && !session.stopping) await peer.setRemoteDescription({type: 'answer', sdp});
+        await peer.setRemoteDescription({type: 'answer', sdp});
+        signal.throwIfAborted();
+        if (events.readyState !== 'open') {
+            await new Promise((resolve, reject) => {
+                const onAbort = () => {
+                    events.removeEventListener('open', onOpen);
+                    reject(signal.reason);
+                };
+                const onOpen = () => {
+                    signal.removeEventListener('abort', onAbort);
+                    resolve();
+                };
+                events.addEventListener('open', onOpen, {once: true});
+                signal.addEventListener('abort', onAbort, {once: true});
+            });
+        }
+    }
+
+    async function connect(session, track, languages) {
+        const fields = formData('start', {continuous: '1'});
+        for (const code of languages) fields.append('languages[]', code);
+        const share = await post(fields, session.abort.signal);
+        session.id = share.id;
+        if (active !== session || session.stopping) return;
+        if (languages.some(code => typeof share.secrets?.[code] !== 'string')) throw new Error(labels.service_error);
+        await Promise.all(languages.map((code, index) => connectChannel(session, track, code, share.secrets[code], index === 0)));
+        if (active === session && !session.stopping) startBroadcast(session, share, languages, track);
     }
 
     if (!window.isSecureContext || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) {
@@ -347,8 +291,7 @@
             return;
         }
         const session = {
-            abort: new AbortController(), queue: [], sequence: 1, previous: [],
-            original: '', turns: new Map(), completedTurns: new Set(),
+            abort: new AbortController(), channels: [], pending: {}, sequence: 1,
         };
         active = session;
         setCapturing(true);
@@ -372,6 +315,7 @@
             void stop(session, labels.microphone_unavailable);
             return;
         }
+        track.enabled = false;
         track.addEventListener('ended', () => stop(session, labels.microphone_ended), {once: true});
         showStatus(labels.connecting);
         session.connectionTimer = setTimeout(() => stop(session, labels.connection_timeout), 30000);
@@ -404,10 +348,9 @@
         if (!session) return;
         active = null;
         clearTimers(session);
-        completeCommit(session);
         session.abort.abort();
         session.stream?.getTracks().forEach(track => track.stop());
-        session.peer?.close();
+        closeConnections(session);
         if (session.id) {
             const body = formData('stop', {id: session.id});
             if (!navigator.sendBeacon(form.action, body)) void post(body, undefined, true).catch(() => {});

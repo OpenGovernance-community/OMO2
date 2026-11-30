@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-11-30
 
+- Visioconférence. Un seul micro alimente les traductions Realtime en parallèle. Chaque langue reçoit ses sous-titres directement et peut rester silencieuse pour les passages déjà prononcés dans cette langue. La page hôte affiche aussi la transcription originale.
+
 - Visioconférence. La traduction en direct retire les reprises de contexte confirmées par la transcription et conserve les répétitions réellement prononcées.
 
 - Visioconférence. La transcription suit le micro en continu. La traduction reçoit le texte au fil de la parole, par phrases ou par groupes de mots, et la fin est récupérée à l’arrêt.

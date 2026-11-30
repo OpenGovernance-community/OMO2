@@ -21,13 +21,14 @@
     window.visioTranslationText = (language, transcript, labels) => {
         const channels = new Map();
         let displayed = '';
+        let separator = ' ';
 
         function showLanguage() {
             if (displayed) channels.get(displayed).scroll = atEnd(transcript) ? null : transcript.scrollTop;
             displayed = language.value;
             const channel = channels.get(displayed);
             transcript.lang = displayed;
-            transcript.value = channel.fragments.filter(Boolean).join(' ');
+            transcript.value = channel.fragments.filter(Boolean).join(separator);
             transcript.scrollTop = channel.scroll ?? transcript.scrollHeight;
         }
 
@@ -41,9 +42,10 @@
         language.addEventListener('change', showLanguage);
 
         return {
-            setLanguages(codes) {
+            setLanguages(codes, continuous = false) {
                 channels.clear();
                 displayed = '';
+                separator = continuous ? '' : ' ';
                 const options = codes.map(code => {
                     channels.set(code, {fragments: [], scroll: null});
                     const option = new Option(labels[code] || code, code);
@@ -63,7 +65,7 @@
                 if (chunks.length === 0) return;
                 if (sequence > 1 && previous) setFragment(sequence - 1, previous);
                 chunks.forEach((chunk, index) => setFragment(sequence + index, chunk));
-                updateTranscript(transcript, channels.get(displayed).fragments.filter(Boolean).join(' '));
+                updateTranscript(transcript, channels.get(displayed).fragments.filter(Boolean).join(separator));
             },
             setSize(size) {
                 const follow = atEnd(transcript);

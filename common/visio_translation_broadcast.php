@@ -35,6 +35,14 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
     $url = appBuildAbsoluteUrl(VISIO_TRANSLATION_READER . '#' . $token);
     $qr = commonQrPngDataUrl($url);
 
+    if (($input['continuous'] ?? '') === '1') {
+        [$status, $secrets] = visioRealtimeTranslationSecrets($languages, $access['key'], $userHash);
+        if ($secrets === null) return visioTranslationOpenAiError($status, $translate);
+        $share = VideoTranslation::createForOwner($userId, $organizationId, $languages, $token, true);
+        return [200, ['id' => (int)$share->getId(), 'url' => $url, 'qr' => $qr, 'secrets' => $secrets]];
+    }
+
+    // Hosts with the previous version of the page may still start and finish a broadcast.
     [$status, $data] = visioTranslationOpenAiPost('realtime/client_secrets', [
         'expires_after' => ['anchor' => 'created_at', 'seconds' => 60],
         'session' => [
@@ -54,6 +62,41 @@ function visioStartTranslationBroadcast(array $input, int $userId, Closure $tran
     return [200, ['id' => (int)$share->getId(), 'url' => $url, 'qr' => $qr, 'value' => $data['value']]];
 }
 
+function visioRealtimeTranslationSecrets(array $languages, string $apiKey, string $userHash): array
+{
+    $multi = curl_multi_init();
+    $requests = [];
+    try {
+        foreach ($languages as $index => $language) {
+            $audio = ['input' => ['noise_reduction' => ['type' => 'far_field']], 'output' => ['language' => $language]];
+            if ($index === 0) $audio['input']['transcription'] = ['model' => 'gpt-live-transcribe'];
+            $request = visioTranslationOpenAiRequest('realtime/translations/client_secrets', [
+                'expires_after' => ['anchor' => 'created_at', 'seconds' => 60],
+                'session' => ['model' => 'gpt-realtime-translate', 'audio' => $audio],
+            ], $apiKey, $userHash);
+            if (curl_multi_add_handle($multi, $request) !== CURLM_OK) return [502, null];
+            $requests[$language] = $request;
+        }
+        do {
+            $state = curl_multi_exec($multi, $running);
+            if ($state !== CURLM_OK) return [502, null];
+            if ($running && curl_multi_select($multi, 1.0) === -1) usleep(10000);
+        } while ($running);
+
+        $secrets = [];
+        foreach ($requests as $language => $request) {
+            [$status, $data] = visioTranslationOpenAiResponse($request, curl_multi_getcontent($request));
+            if ($status < 200 || $status >= 300 || !is_string($data['value'] ?? null) || $data['value'] === '') {
+                return [$status, null];
+            }
+            $secrets[$language] = $data['value'];
+        }
+        return [200, $secrets];
+    } finally {
+        foreach ($requests as $request) curl_multi_remove_handle($multi, $request);
+    }
+}
+
 function visioUpdateTranslationBroadcast(array $input, int $userId, Closure $translate): array
 {
     $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -71,10 +114,13 @@ function visioUpdateTranslationBroadcast(array $input, int $userId, Closure $tra
     }
 
     $sequence = filter_var($input['sequence'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($sequence === false) return [422, ['message' => $translate('service_error')]];
+    if ($share->isContinuous()) return visioPublishRealtimeTranslation($share, $sequence, $input['translations'] ?? null, $translate);
+
     $text = $input['text'] ?? null;
     $context = $input['context'] ?? '';
     $previousText = $input['previous_text'] ?? '';
-    if ($sequence === false || !is_string($text) || trim($text) === '' || strlen($text) > 2400
+    if (!is_string($text) || trim($text) === '' || strlen($text) > 2400
         || !is_string($context) || strlen($context) > 2400 || !is_string($previousText) || strlen($previousText) > 2400
         || !mb_check_encoding([$text, $context, $previousText], 'UTF-8')) {
         return [422, ['message' => $translate('service_error')]];
@@ -171,6 +217,21 @@ PROMPT],
     }
     $saved = $share->append($sequence, $translations['current'], $translations['previous'] ?? null);
     return $saved !== null ? [200, visioTranslationPublication($id, $sequence, $saved)] : [409, ['message' => $translate('share_inactive')]];
+}
+
+function visioPublishRealtimeTranslation(VideoTranslation $share, int $sequence, mixed $input, Closure $translate): array
+{
+    $translations = is_string($input) && strlen($input) <= 60000 ? json_decode($input, true) : null;
+    if (!is_array($translations) || $translations === []) return [422, ['message' => $translate('service_error')]];
+
+    $languages = $share->languages();
+    foreach ($translations as $language => $delta) {
+        if (!in_array($language, $languages, true) || !is_string($delta) || $delta === '' || strlen($delta) > 2400) {
+            return [422, ['message' => $translate('service_error')]];
+        }
+    }
+    $saved = $share->append($sequence, $translations);
+    return $saved !== null ? [200, ['translations' => $saved]] : [409, ['message' => $translate('share_inactive')]];
 }
 
 function visioTranslationWords(string $text): array

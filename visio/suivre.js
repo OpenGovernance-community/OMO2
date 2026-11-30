@@ -79,7 +79,7 @@
             if (!response.ok) throw new Error();
             const stream = await response.json();
             if (!loaded) {
-                text.setLanguages(stream.languages);
+                text.setLanguages(stream.languages, stream.continuous);
                 output.hidden = false;
                 loaded = true;
                 void updateWakeLock();

@@ -61,7 +61,8 @@ try {
     translationCheck($loaded->append(1, $first) === $first, 'Publish the first part in every language.');
     translationCheck($loaded->append(1, ['fr' => 'Doublon']) === $first, 'An interrupted response can be retried safely.');
     $page = VideoTranslation::readForGuest($token, 0);
-    translationCheck($page['chunks'] === [$first] && $page['previous'] === null, 'Show the provisional fragment immediately.');
+    translationCheck(!$page['continuous'] && $page['chunks'] === [$first] && $page['previous'] === null,
+        'Show the provisional fragment immediately in an existing broadcast.');
 
     $firstRevision = ['fr' => 'À très bientôt, tout le monde !', 'de' => 'Bis sehr bald, zusammen!', 'it' => 'A prestissimo, a tutti!'];
     $second = ['fr' => 'Merci.', 'de' => 'Danke.', 'it' => 'Grazie.'];
@@ -104,6 +105,30 @@ try {
     translationCheck(VideoTranslation::readForGuest($token, 0) === null, 'Reject expired reader tokens.');
     translationCheck(VideoTranslation::purgeExpired() >= 1, 'Purge expired shares.');
     translationCheck(VideoTranslationChunk::findTranslations($id, 1) === null, 'The purge also removes transcript text.');
+
+    $continuousToken = visioBase64Url(random_bytes(32));
+    $continuous = VideoTranslation::createForOwner($ownerId, 0, ['fr', 'de', 'it'], $continuousToken, true);
+    $publish = static function (int $sequence, array $deltas) use ($ownerId, $continuous): array {
+        return visioUpdateTranslationBroadcast([
+            'broadcast' => 'publish',
+            'id' => $continuous->getId(),
+            'sequence' => $sequence,
+            'translations' => json_encode($deltas, JSON_THROW_ON_ERROR),
+        ], $ownerId, static fn (string $key): string => $key);
+    };
+    $deltas = [['fr' => ' Bon', 'de' => ' Guten'], ['fr' => 'jour', 'de' => ' ', 'it' => ' Ciao'], ['fr' => ' !', 'de' => 'Tag!']];
+    translationCheck($publish(1, ['en' => 'Hello'])[0] === 422, 'Reject a delta outside the selected languages.');
+    foreach ($deltas as $index => $batch) {
+        translationCheck($publish($index + 1, $batch) === [200, ['translations' => $batch]],
+            'Store asynchronous language deltas and their whitespace as received.');
+    }
+    translationCheck($publish(2, ['fr' => 'Doublon']) === [200, ['translations' => $deltas[1]]],
+        'A retried Realtime batch returns the stored deltas.');
+    $page = VideoTranslation::readForGuest($continuousToken, 0);
+    translationCheck($page['continuous'] && $page['chunks'] === $deltas, 'A late reader receives the exact deltas in order.');
+    $page = VideoTranslation::readForGuest($continuousToken, 1);
+    translationCheck($page['previous'] === null && $page['chunks'] === array_slice($deltas, 1),
+        'Realtime deltas append without a revision to earlier text.');
     echo "OK visio translation\n";
 } finally {
     $pdo->rollBack();
