@@ -2158,12 +2158,26 @@ CREATE TABLE `meeting_booking` (
   `email_sent_at` datetime DEFAULT NULL,
   `preparation_minutes` smallint(5) unsigned NOT NULL DEFAULT 0,
   `closing_minutes` smallint(5) unsigned NOT NULL DEFAULT 0,
+  `IDuser_guest` int(11) DEFAULT NULL,
+  `IDexternalcalendar_guest` int(11) DEFAULT NULL,
+  `guest_resource_url` varchar(2100) DEFAULT NULL,
+  `guest_calendar_status` varchar(16) DEFAULT NULL,
+  `manage_token` char(64) DEFAULT NULL,
+  `schedule_revision` int(10) unsigned NOT NULL DEFAULT 0,
+  `pending_start_at` datetime DEFAULT NULL,
+  `pending_end_at` datetime DEFAULT NULL,
+  `reschedule_delivery` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `meeting_token` (`token`),
   KEY `meeting_busy` (`IDuser`,`status`,`start_at`,`end_at`),
   KEY `IDexternalcalendar` (`IDexternalcalendar`),
+  KEY `meeting_guest_calendar_fk` (`IDexternalcalendar_guest`),
+  KEY `meeting_guest_upcoming` (`IDuser_guest`,`status`,`start_at`),
+  KEY `meeting_email_upcoming` (`guest_email`,`status`,`start_at`),
   CONSTRAINT `meeting_booking_ibfk_1` FOREIGN KEY (`IDuser`) REFERENCES `user` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `meeting_booking_ibfk_2` FOREIGN KEY (`IDexternalcalendar`) REFERENCES `external_calendar` (`id`) ON DELETE SET NULL
+  CONSTRAINT `meeting_booking_ibfk_2` FOREIGN KEY (`IDexternalcalendar`) REFERENCES `external_calendar` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `meeting_guest_calendar_fk` FOREIGN KEY (`IDexternalcalendar_guest`) REFERENCES `external_calendar` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `meeting_guest_user_fk` FOREIGN KEY (`IDuser_guest`) REFERENCES `user` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=54 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2359,7 +2373,7 @@ DROP TABLE IF EXISTS `notification`;
 CREATE TABLE `notification` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `IDuser` int(11) NOT NULL,
-  `IDorganization` int(11) NOT NULL,
+  `IDorganization` int(11) DEFAULT NULL,
   `event_key` varchar(80) NOT NULL,
   `source_key` varchar(190) NOT NULL,
   `dedupe_key` varchar(190) DEFAULT NULL,
@@ -2399,7 +2413,7 @@ DROP TABLE IF EXISTS `notification_preference`;
 CREATE TABLE `notification_preference` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `IDuser` int(11) NOT NULL,
-  `IDorganization` int(11) NOT NULL,
+  `IDorganization` int(11) DEFAULT NULL,
   `event_key` varchar(80) NOT NULL,
   `channel_push` tinyint(1) NOT NULL DEFAULT 0,
   `channel_telegram` tinyint(1) NOT NULL DEFAULT 0,
@@ -2407,8 +2421,10 @@ CREATE TABLE `notification_preference` (
   `parameters` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `personal_user_id` int(11) GENERATED ALWAYS AS (if(`IDorganization` is null,`IDuser`,NULL)) STORED,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_notification_preference_scope` (`IDuser`,`IDorganization`,`event_key`),
+  UNIQUE KEY `uniq_notification_preference_personal` (`personal_user_id`,`event_key`),
   KEY `idx_notification_preference_organization` (`IDorganization`),
   CONSTRAINT `fk_notification_preference_organization` FOREIGN KEY (`IDorganization`) REFERENCES `organization` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_notification_preference_user` FOREIGN KEY (`IDuser`) REFERENCES `user` (`id`) ON DELETE CASCADE
@@ -4418,8 +4434,11 @@ INSERT INTO `sql_migration` VALUES
 ('2026-10-09-02-remove-paypal-configuration.sql','95c586a6f072e7a73e7563fde2120c4028619ea0786fb21ed92da6e697f2a7eb','2026-10-09 18:36:06'),
 ('2026-10-09-03-event-recurrence.sql','3bc31ee2c9171f7e32116aebf02851bf30c9cb617b5b67d87d08875283879bb7','2026-10-09 18:36:07'),
 ('2026-10-10-01-event-shared-document.sql','ee894c95b2d64c7f1da62180be93d5014c6f313f99ebd46cee3942b7dca6d29f','2026-10-10 08:11:19'),
+('2026-10-15-03-personal-notifications.sql','df5b599f676922b1b0ece71b5be8ed8e7a58cf4f865b30584c7d56b07d9e1ddb','2026-12-10 12:19:43'),
+('2026-10-15-04-meeting-identified-visitor.sql','e91aa9df9d6642379cbc528da1aa00c0246f81338c86b0d1c0dd6cf183c77ba6','2026-12-10 12:19:43'),
 ('2026-10-16-03-project-creation-context.sql','7f9e9418a18a740f80771a66a5d40905020fc318862a6bd5120137a718d26d37','2026-10-16 10:55:59'),
-('2026-10-16-04-pv-point-handled-at.sql','4ce84a6f8a6a8a24f01b21ab06935b5f4b664ea0af15c7cc45da5496fc31e45d','2026-10-16 11:28:31');
+('2026-10-16-04-pv-point-handled-at.sql','4ce84a6f8a6a8a24f01b21ab06935b5f4b664ea0af15c7cc45da5496fc31e45d','2026-10-16 11:28:31'),
+('2026-12-10-01-meeting-rescheduling.sql','9fa4c517a6c60a8e00c8e045bb9164b0fd76f42d119ef3925b42d3b89e62867e','2026-12-10 12:19:43');
 /*!40000 ALTER TABLE `sql_migration` ENABLE KEYS */;
 UNLOCK TABLES;
 

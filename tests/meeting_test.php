@@ -283,6 +283,7 @@ try {
         CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]); // Local Docker certificate only.
     $http = static function (string $path, ?array $post = null) use ($curl) {
         curl_setopt($curl, CURLOPT_URL, 'https://localhost' . $path);
+        curl_setopt($curl, CURLOPT_HTTPHEADER, $post === null ? [] : ['Origin: https://localhost']);
         if ($post === null) { curl_setopt($curl, CURLOPT_HTTPGET, true); }
         else { curl_setopt($curl, CURLOPT_POST, true); curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($post)); }
         $body = curl_exec($curl);
@@ -334,6 +335,18 @@ try {
     $user->setStoredPhoto(''); meetingSave($user);
     [$code, $page] = $http($path . '?receipt=' . $draft['token']);
     meetingExpect(!str_contains($page, 'visitor@example.invalid'), 'Receipt is bound to visitor session');
+    [$code, $page] = $http($booking->managePath());
+    meetingExpect($code === 404 && !str_contains($page, 'name="revision"'), 'The account route denies an anonymous visitor.');
+    [$code, $page] = $http($booking->managePath() . '&key=' . $draft['token']);
+    meetingExpect($code === 404 && !str_contains($page, 'name="revision"'), 'The ICS identifier cannot open the private page.');
+    [$code, $page] = $http($booking->managePath(true));
+    meetingExpect($code === 200 && str_contains($page, meetingT('reschedule_action')) && str_contains($page, 'name="revision"'),
+        'The previous email link shows available replacement slots without an account.');
+    [$code, $page] = $http($booking->managePath(true), ['action' => 'reschedule']);
+    meetingExpect($code === 403, 'A private link still requires the form CSRF token to submit a change.');
+    [$code, $download] = $http($booking->managePath(true) . '&download=1');
+    meetingExpect($code === 200 && str_contains($download, 'BEGIN:VCALENDAR') && !str_contains($download, (string)$booking->get('manage_token')),
+        'The private page supplies a calendar file without distributing the management key.');
     [$code, $page] = $http($path . '?date=' . $draft['date'] . '&time=16:00&duration=60');
     meetingExpect($code === 200 && str_contains($page, 'name="reason"'), 'One-hour selection shows guest form');
     meetingExpect(!str_contains($page, 'Seules les disponibilites sont publiques') && str_contains($page, 'Powered by')

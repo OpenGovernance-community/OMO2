@@ -144,6 +144,9 @@ foreach (['free', 'partial', 'full', 'closed', 'day_availability', 'select_day',
                 <?php endif; ?>
                 <p class="<?= $receipt->get('email_sent_at') ? 'meeting-muted' : 'generic-feedback is-error' ?>" role="status"><?= meetingEscape(meetingT($receipt->get('email_sent_at') ? 'email_sent' : 'email_failed')) ?></p>
                 <a class="generic-action-button generic-action-button--main generic-action-button--wide" href="<?= meetingEscape($path . '?receipt=' . $receipt->get('token') . '&download=1') ?>"><?= meetingIcon('calendar') ?><?= meetingEscape(meetingT('download')) ?></a>
+                <?php if ($receipt->get('manage_token')): ?>
+                    <a class="generic-action-button generic-action-button--secondary generic-action-button--wide" href="<?= meetingEscape($receipt->managePath(true)) ?>"><?= meetingEscape(meetingT('reschedule_action')) ?></a>
+                <?php endif; ?>
                 <?php if (!$receipt->get('email_sent_at')): ?>
                     <form method="post" action="<?= meetingEscape($path) ?>"><input type="hidden" name="csrf" value="<?= meetingEscape($csrf) ?>"><input type="hidden" name="action" value="confirm"><input type="hidden" name="token" value="<?= meetingEscape($receipt->get('token')) ?>"><button class="generic-action-button generic-action-button--secondary"><?= meetingEscape(meetingT('retry_email')) ?></button></form>
                 <?php endif; ?>
@@ -235,7 +238,7 @@ foreach (['free', 'partial', 'full', 'closed', 'day_availability', 'select_day',
             </aside>
         </div>
     <?php elseif ($profile): ?><a class="meeting-back" href="<?= meetingEscape($path) ?>"><?= meetingEscape(meetingT('back')) ?></a><?php endif; ?>
-    <footer class="meeting-footer"><?= meetingEscape(meetingT('powered_by')) ?> <a href="/">OMO2</a> &middot; <a href="/">OpenMyOrganization</a></footer>
+    <footer class="meeting-footer"><a href="/meeting/manage.php?recover=1"><?= meetingEscape(meetingT('recover_title')) ?></a> &middot; <?= meetingEscape(meetingT('powered_by')) ?> <a href="/">OMO2</a> &middot; <a href="/">OpenMyOrganization</a></footer>
 </main>
 <script src="/common/notifications/notifications.js"></script>
 <?php if ($profile && !$receipt && !$draft && !empty($dayResults)): ?>

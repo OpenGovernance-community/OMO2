@@ -24,6 +24,8 @@ $sourceLang = [
     'calendar.external.free_hint' => ['text' => 'Libre : ne bloque pas les disponibilités.', 'context' => 'Tooltip explaining the diagonal stripes on imported calendar events that do not block availability.'],
     'calendar.external.availability' => ['text' => 'Disponibilités', 'context' => 'Calendar source suffix identifying external opening windows.'],
     'calendar.action.meeting_hint' => ['text' => 'Choisir vos horaires et votre agenda de réservation.', 'context' => 'Help below the calendar meeting menu action.'],
+    'calendar.action.meeting_bookings' => ['text' => 'Mes rendez-vous', 'context' => 'Link to upcoming appointments booked through Meeting.'],
+    'calendar.action.meeting_bookings_hint' => ['text' => 'Consulter ou déplacer vos rendez-vous pris avec Meeting.', 'context' => 'Description below the link to personal Meeting appointments.'],
     'calendar.action.share_hint' => ['text' => 'Créer et gérer vos liens d’abonnement.', 'context' => 'Help below the calendar share menu action.'],
     'calendar.action.connect_hint' => ['text' => 'Synchroniser OMO ou ajouter un agenda externe.', 'context' => 'Help below the calendar connect menu action.'],
     'calendar.page.title' => [
@@ -1704,6 +1706,9 @@ $headerSummary = (string)($viewSummariesByScope[$calendarScope][$viewMode] ?? ''
                         <button type="button" class="generic-menu-item generic-menu-item--descriptive" data-omo-calendar-open-connect role="menuitem"><strong><?= omoApiEscape(omoCalendarT('calendar.action.connect')) ?></strong><span class="generic-menu-item__description"><?= omoApiEscape(omoCalendarT('calendar.action.connect_hint')) ?></span></button>
                         <button type="button" class="generic-menu-item generic-menu-item--descriptive" data-omo-calendar-open-share role="menuitem"><strong><?= omoApiEscape(omoCalendarT('calendar.action.share')) ?></strong><span class="generic-menu-item__description"><?= omoApiEscape(omoCalendarT('calendar.action.share_hint')) ?></span></button>
                         <button type="button" class="generic-menu-item generic-menu-item--descriptive" data-omo-calendar-open-meeting role="menuitem"><strong><?= omoApiEscape(omoCalendarT('calendar.action.meeting')) ?></strong><span class="generic-menu-item__description"><?= omoApiEscape(omoCalendarT('calendar.action.meeting_hint')) ?></span></button>
+                        <?php if ($currentUserId > 0): ?>
+                            <a class="generic-menu-item generic-menu-item--descriptive" href="/meeting/manage.php" role="menuitem"><strong><?= omoApiEscape(omoCalendarT('calendar.action.meeting_bookings')) ?></strong><span class="generic-menu-item__description"><?= omoApiEscape(omoCalendarT('calendar.action.meeting_bookings_hint')) ?></span></a>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php if ($canCreateEvent): ?>

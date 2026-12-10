@@ -29,6 +29,8 @@ $start = new DateTimeImmutable('tomorrow 10:00', new DateTimeZone('Europe/Zurich
 $method = ['id' => 'fixture', 'type' => 'video', 'value' => 'https://meet.example.invalid/room?x=1&y=2'];
 $ics = meetingIcs(bin2hex(random_bytes(32)), $start, $start->modify('+1 hour'), $reference, 'Synthetic email test only. No appointment created.', meetingMethodLabel($method));
 $booking = new \dbObject\MeetingBooking();
+$booking->setId(987654321);
+$booking->set('manage_token', bin2hex(random_bytes(32)));
 $booking->set('calendar_data', $ics);
 $booking->set('start_at', $start);
 $booking->set('end_at', $start->modify('+1 hour'));
@@ -51,6 +53,7 @@ $detail = json_decode(meetingMailpitGet('message/' . rawurlencode($message['ID']
 $html = (string)($detail['HTML'] ?? '');
 if (!str_contains($html, "width='640'") || !str_contains($html, 'background:#004663')
     || !str_contains($html, commonMailEscape(meetingT('confirmed')))
+    || !str_contains($html, commonMailEscape(commonSecurityUrl($booking->managePath(true))))
     || !str_contains($html, 'Mailpit Test &lt;visitor&gt;')
     || !str_contains($html, commonMailEscape(meetingMethodLabel($method)))
     || !str_contains($html, '&lt;script&gt;untrusted input&lt;/script&gt;') || str_contains($html, '<script>')) {

@@ -8,8 +8,9 @@ function notificationCenterSendTelegram($user, $title, $body, $url) { return tru
 require_once __DIR__ . '/mcp_test_helpers.php';
 require_once dirname(__DIR__) . '/meeting/service.php';
 require_once dirname(__DIR__) . '/meeting/translations.php';
+require_once dirname(__DIR__) . '/meeting/reschedule.php';
 
-use dbObject\{User, ExternalCalendar, ExternalCalendarEvent, ArrayExternalCalendar, MeetingProfile};
+use dbObject\{User, ExternalCalendar, ExternalCalendarEvent, ArrayExternalCalendar, MeetingBooking, MeetingProfile, Notification};
 
 putenv('OMO_EXTERNAL_CALENDAR_ALLOW_PRIVATE_HOSTS=1');
 $items = mcpFixtures();
@@ -48,14 +49,25 @@ try {
     $choices = new ArrayExternalCalendar(); $choices->loadMeetingDestinationsForUser($visitorId);
     mcpCheck(count($choices) === 2, 'Selector includes only own active CalDAV destinations, never ICS feeds or host calendars.');
     $remote = []; $puts = ['host' => 0, 'visitor' => 0]; $visitorTimeout = false; $visitorReadonly = false;
-    $request = static function ($url, $username, $password, $body, $method, $depth, $redirects = 0, $headers = []) use (&$remote, &$puts, &$visitorTimeout, &$visitorReadonly): array {
+    $rejectHostUpdate = false; $hostTimeout = false;
+    $etag = static fn(string $data): string => '"' . sha1($data) . '"';
+    $request = static function ($url, $username, $password, $body, $method, $depth, $redirects = 0, $headers = []) use (
+        &$remote, &$puts, &$visitorTimeout, &$visitorReadonly, &$rejectHostUpdate, &$hostTimeout, $etag
+    ): array {
         $name = str_contains($url, '/visitor/') ? 'visitor' : 'host';
         if ($method === 'PUT') {
-            mcpCheck(in_array('If-None-Match: *', $headers, true), 'Remote writes cannot overwrite events.');
+            $update = isset($remote[$url]);
+            $expected = $update ? 'If-Match: ' . $etag($remote[$url]) : 'If-None-Match: *';
+            mcpCheck(in_array($expected, $headers, true), 'Calendar writes use the expected concurrency condition.');
+            if ($update && $name === 'host' && $rejectHostUpdate) { return ['status' => false, 'code' => 412]; }
             $puts[$name]++; $remote[$url] = $body;
-            return ['status' => !($name === 'visitor' && $visitorTimeout), 'code' => $name === 'visitor' && $visitorTimeout ? 0 : 201];
+            $timeout = $name === 'visitor' ? $visitorTimeout : $hostTimeout;
+            return ['status' => !$timeout, 'code' => $timeout ? 0 : ($update ? 204 : 201)];
         }
-        if ($method === 'GET') { return isset($remote[$url]) ? ['status' => true, 'body' => $remote[$url], 'code' => 200] : ['status' => false, 'code' => 404]; }
+        if ($method === 'GET') {
+            return isset($remote[$url]) ? ['status' => true, 'body' => $remote[$url], 'code' => 200, 'etag' => $etag($remote[$url])]
+                : ['status' => false, 'code' => 404];
+        }
         $xml = '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">';
         if ($method === 'PROPFIND') {
             $privilege = $name === 'visitor' && $visitorReadonly ? 'read' : 'bind';
@@ -140,6 +152,74 @@ try {
     catch (RuntimeException $error) { mcpCheck($error->getMessage() === 'guest_calendar_invalid', 'Inactive destination denied.'); }
     mcpCheck($puts === $beforePuts, 'Invalid visitor destination rejected before host write.');
     $alternate->set('active', 1); meetingSave($alternate);
+
+    $hostResource = (string)$booking->get('resource_url');
+    $guestResource = (string)$booking->get('guest_resource_url');
+    $privateKey = (string)$booking->get('manage_token');
+    mcpCheck($booking->canManage($hostId) && $booking->canManage($visitorId) && $booking->canManage(0, $privateKey)
+        && !$booking->canManage(0, (string)$booking->get('token')) && !$booking->canManage($visitorId + $hostId + 1),
+        'Only the two participants and the private email link authorize rescheduling.');
+    mcpCheck(!str_contains($remote[$guestResource], $privateKey), 'The ICS does not contain the management key.');
+    $visitorUpcoming = array_map(static fn(MeetingBooking $entry): int => (int)$entry->getId(), MeetingBooking::upcomingForUser($visitorId, new DateTimeImmutable()));
+    mcpCheck(in_array((int)$noCalendar->getId(), $visitorUpcoming, true) && !in_array((int)$manualBooking->getId(), $visitorUpcoming, true),
+        'The personal list includes identified guests without a copy, and keeps manual reservations private.');
+
+    $cacheId = (int)ExternalCalendarEvent::findForImportedValues((int)$calendars['host']->getId(),
+        commonExternalCalendarParseEvents($remote[$hostResource])[0])->getId();
+    $remote[$hostResource] = str_replace("STATUS:CONFIRMED\r\n", "X-TEST-METADATA:kept\r\nSTATUS:CONFIRMED\r\n", $remote[$hostResource]);
+    $reject = static function (callable $attempt, string $expected): void {
+        try { $attempt(); } catch (RuntimeException $exception) {
+            mcpCheck($exception->getMessage() === $expected, 'Expected ' . $expected . ', received ' . $exception->getMessage());
+            return;
+        }
+        throw new LogicException('Expected rejection: ' . $expected);
+    };
+    $beforePuts = $puts;
+    $inAppMailAttempts = 0;
+    $noGuestMail = static function () use (&$inAppMailAttempts): bool { $inAppMailAttempts++; return true; };
+    $reject(fn() => meetingReschedule($booking, $visitorId, '', 0, $manual['date'], '10:00', $request, $noGuestMail), 'slot_taken');
+    $rejectHostUpdate = true;
+    $reject(fn() => meetingReschedule($booking, $visitorId, '', 0, $draft['date'], '10:30', $request, $noGuestMail), 'reschedule_calendar_changed');
+    mcpCheck($puts === $beforePuts && (int)$booking->get('schedule_revision') === 0 && !$booking->get('pending_start_at'),
+        'A rejected conditional write keeps the original booking and sends no change.');
+    $rejectHostUpdate = false;
+    meetingReschedule($booking, $visitorId, '', 0, $draft['date'], '10:30', $request, $noGuestMail);
+    $newEvent = commonExternalCalendarParseEvents($remote[$hostResource])[0];
+    $newGuestEvent = commonExternalCalendarParseEvents($remote[$guestResource])[0];
+    mcpCheck($newEvent['start_at'] == $booking->get('start_at') && $newGuestEvent['start_at'] == $newEvent['start_at']
+        && $newEvent['start_at']->format('H:i') === '10:30' && $puts === ['host' => $beforePuts['host'] + 1, 'visitor' => $beforePuts['visitor'] + 1],
+        'Rescheduling can overlap the old slot and updates both original calendar resources.');
+    mcpCheck((int)ExternalCalendarEvent::findForImportedValues((int)$calendars['host']->getId(), $newEvent)->getId() === $cacheId
+        && str_contains($remote[$hostResource], 'X-TEST-METADATA:kept') && str_contains(meetingGuestIcs($booking), 'SEQUENCE:1'),
+        'The update preserves the cached event and calendar metadata, and revises the guest ICS.');
+    foreach ([$hostId, $visitorId] as $recipient) {
+        $notices = array_filter(Notification::getInboxForUser($recipient, (int)$items['org']->getId()),
+            static fn(Notification $notice): bool => $notice->get('event_key') === 'meeting_booking_rescheduled');
+        mcpCheck(count($notices) === 1, 'Each OMO2 participant has one rescheduling notification.');
+    }
+    mcpCheck($inAppMailAttempts === 0, 'An identified OMO2 visitor uses the notification center.');
+    $reject(fn() => meetingReschedule($booking, $hostId, '', 0, $draft['date'], '11:00', $request, $noGuestMail), 'reschedule_stale');
+
+    $externalMail = 0;
+    $recordMail = static function (MeetingBooking $changed, string $body) use (&$externalMail): bool {
+        mcpCheck(str_contains($body, '10:00') && str_contains($body, '11:00') && $changed->get('manage_token'),
+            'External guest gets the old and new time with continued private access.');
+        $externalMail++;
+        return true;
+    };
+    $manualKey = (string)$manualBooking->get('manage_token');
+    $hostTimeout = true;
+    $reject(fn() => meetingReschedule($manualBooking, 0, $manualKey, 0, $manual['date'], '11:00', $request, $recordMail), 'reschedule_pending');
+    mcpCheck($manualBooking->get('pending_start_at') && (int)$manualBooking->get('schedule_revision') === 0 && $externalMail === 0,
+        'An uncertain write keeps both slots pending and sends no change until confirmation.');
+    $hostTimeout = false;
+    $beforePuts = $puts;
+    meetingReschedule($manualBooking, 0, $manualKey, null, '', '', $request, $recordMail);
+    meetingReschedule($manualBooking, 0, $manualKey, null, '', '', $request, $recordMail);
+    mcpCheck((int)$manualBooking->get('schedule_revision') === 1 && !$manualBooking->get('pending_start_at')
+        && $manualBooking->canManage(0, $manualKey) && $externalMail === 1 && $puts === $beforePuts,
+        'The previously received link recovers a successful write and never duplicates it or the external email.');
+
     if (($argv[1] ?? '') === '--browser') {
         echo json_encode(['origin' => 'https://localtest.me', 'path' => '/meeting/' . $profiles['host']->get('slug'),
             'date' => $day->modify('+6 days')->format('Y-m-d'), 'email' => $identity['email'], 'password' => $items['password'],

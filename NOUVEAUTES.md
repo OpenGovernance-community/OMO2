@@ -4,6 +4,10 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-12-10
+
+- Meeting. L’hôte et le visiteur peuvent déplacer un rendez-vous à venir depuis OMO2 ou depuis le lien privé de confirmation. Le nouveau créneau est vérifié avant la mise à jour de l’agenda. Les deux parties reçoivent l’ancien et le nouvel horaire par notification OMO2 ou par e-mail. Les visiteurs peuvent retrouver le lien des réservations existantes par e-mail.
+
 ## 2026-11-30
 
 - Visioconférence. La transcription originale peut être utilisée seule sur la page hôte. Le compteur affiche son tarif dès la sélection de cette option.

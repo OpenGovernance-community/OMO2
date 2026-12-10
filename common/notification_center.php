@@ -11,6 +11,8 @@ if (!function_exists('notificationCenterT')) {
             'notification.login.known' => ['text' => 'Connexion sur un appareil déjà identifié', 'context' => 'Personal notification for an explicit login on a recognized browser.'],
             'notification.login.body' => ['text' => 'Connexion à votre compte le {date} (Europe/Zurich). Adresse IP : {ip}. Navigateur : {browser}. Si vous ne reconnaissez pas cette connexion, vérifiez la sécurité de votre compte.', 'context' => 'Successful interactive login details; browser information is informational only.'],
             'notification.meeting.preference' => ['text' => 'Nouvelle réservation sur ma page de rendez-vous', 'context' => 'Personal booking notification preference.'],
+            'notification.meeting.rescheduled_preference' => ['text' => 'Changement d’horaire de mes rendez-vous', 'context' => 'Personal booking reschedule notification preference.'],
+            'notification.meeting.rescheduled_title' => ['text' => 'Rendez-vous déplacé', 'context' => 'Notification after a new appointment time is confirmed.'],
             'notification.meeting.title' => ['text' => 'Nouveau rendez-vous — {guest}', 'context' => 'Booking notification sent to the calendar owner.'],
             'notification.meeting.body' => ['text' => '{guest} ({email}) a réservé un rendez-vous le {date} à {time}, pour {duration} minutes (Europe/Zurich).', 'context' => 'Confirmed booking summary for the owner.'],
             'notification.meeting.reason' => ['text' => 'Motif : {reason}', 'context' => 'Reason provided by the visitor.'],
@@ -101,6 +103,7 @@ if (!function_exists('notificationCenterEventCatalog')) {
             'user_login_new_device' => notificationCenterT('notification.login.new'),
             'user_login_known_device' => notificationCenterT('notification.login.known'),
             'meeting_booking_created' => notificationCenterT('notification.meeting.preference'),
+            'meeting_booking_rescheduled' => notificationCenterT('notification.meeting.rescheduled_preference'),
             'document_pv_review_started' => notificationCenterT('notification.pv.review_preference'),
             'document_pv_review_started_referenced' => notificationCenterT('notification.pv.review_referenced_preference'),
             'document_pv_closed' => notificationCenterT('notification.pv.closed_preference'),
@@ -132,7 +135,8 @@ if (!function_exists('notificationCenterEventGroupCatalog')) {
     function notificationCenterEventGroupCatalog()
     {
         return [
-            'personal' => ['applicationHash' => '', 'eventKeys' => ['user_login_new_device', 'user_login_known_device', 'meeting_booking_created']],
+            'personal' => ['applicationHash' => '', 'eventKeys' => ['user_login_new_device', 'user_login_known_device',
+                'meeting_booking_created', 'meeting_booking_rescheduled']],
             'documents' => ['applicationHash' => 'documents', 'eventKeys' => [
                 'document_pv_review_started_referenced', 'document_pv_review_started',
                 'document_pv_closed_referenced', 'document_pv_closed',
@@ -419,7 +423,15 @@ function notificationCenterDispatchMeetingBooking(\dbObject\MeetingBooking $book
         $body .= "\n\n" . notificationCenterT('notification.meeting.method', ['method' => $method['value']]);
     }
     notificationCenterCreateForUsers(0, 'meeting_booking_created', [(int)$booking->get('IDuser')],
-        'meeting-booking:' . (int)$booking->getId(), notificationCenterT('notification.meeting.title', ['guest' => $guest]), $body, '/omo/#calendar');
+        'meeting-booking:' . (int)$booking->getId(), notificationCenterT('notification.meeting.title', ['guest' => $guest]), $body, $booking->managePath());
+}
+
+function notificationCenterDispatchMeetingReschedule(\dbObject\MeetingBooking $booking, string $body): void
+{
+    if (!\dbObject\Notification::isStorageAvailable()) { throw new RuntimeException('storage'); }
+    notificationCenterCreateForUsers(0, 'meeting_booking_rescheduled', [(int)$booking->get('IDuser'), (int)$booking->get('IDuser_guest')],
+        'meeting-booking:' . (int)$booking->getId() . ':schedule:' . (int)$booking->get('schedule_revision'),
+        notificationCenterT('notification.meeting.rescheduled_title'), $body, $booking->managePath());
 }
 
 if (!function_exists('notificationCenterDispatchEventInvitation')) {

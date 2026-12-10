@@ -133,7 +133,7 @@ class NotificationPreference extends DbObject
 
     public static function isPersonalEvent($eventKey): bool
     {
-        return in_array($eventKey, ['meeting_booking_created', 'user_login_new_device', 'user_login_known_device'], true);
+        return in_array($eventKey, ['meeting_booking_created', 'meeting_booking_rescheduled', 'user_login_new_device', 'user_login_known_device'], true);
     }
 
     private static function findForScope($userId, $organizationId, $eventKey): ?self
