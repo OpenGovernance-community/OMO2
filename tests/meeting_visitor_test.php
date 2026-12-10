@@ -223,7 +223,8 @@ try {
     if (($argv[1] ?? '') === '--browser') {
         echo json_encode(['origin' => 'https://localtest.me', 'path' => '/meeting/' . $profiles['host']->get('slug'),
             'managePath' => $manualBooking->managePath(true), 'manageDate' => $manual['date'],
-            'manageTime' => $manualBooking->get('start_at')->format('H:i'), 'accountManagePath' => $noCalendar->managePath(),
+            'manageTime' => $manualBooking->get('start_at')->format('H:i'), 'manageRevision' => (int)$manualBooking->get('schedule_revision'),
+            'accountManagePath' => $noCalendar->managePath(),
             'date' => $day->modify('+6 days')->format('Y-m-d'), 'email' => $identity['email'], 'password' => $items['password'],
             'visitorId' => $visitorId, 'hostId' => $hostId, 'hostEmail' => $items['user']->get('email'), 'oid' => $items['org']->getId(),
             'calendarId' => $calendars['visitor']->getId(), 'alternateId' => $alternate->getId(), 'hostCalendarId' => $calendars['host']->getId(),

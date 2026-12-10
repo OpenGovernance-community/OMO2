@@ -160,7 +160,10 @@ $methodQuery = $selectedMethod ? '&method=' . rawurlencode($selectedMethod['id']
             maxDuration: $profile->maxDurationMinutes(), methodId: $selectedMethod['id'] ?? null);
     ?>
     <?php elseif ($profile): ?><a class="meeting-back" href="<?= meetingEscape($path) ?>"><?= meetingEscape(meetingT('back')) ?></a><?php endif; ?>
-    <footer class="meeting-footer"><a href="/meeting/manage.php?recover=1"><?= meetingEscape(meetingT('recover_title')) ?></a> &middot; <?= meetingEscape(meetingT('powered_by')) ?> <a href="/">OMO2</a> &middot; <a href="/">OpenMyOrganization</a></footer>
+    <footer class="meeting-footer">
+        <?php if (!$receipt): ?><a href="/meeting/manage.php?recover=1"><?= meetingEscape(meetingT('recover_title')) ?></a> &middot; <?php endif; ?>
+        <?= meetingEscape(meetingT('powered_by')) ?> <a href="/">OMO2</a> &middot; <a href="/">OpenMyOrganization</a>
+    </footer>
 </main>
 <script src="/common/notifications/notifications.js"></script>
 <script>

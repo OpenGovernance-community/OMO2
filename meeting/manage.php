@@ -26,6 +26,7 @@ $recover = !isset($_GET['id']) && isset($_GET['recover']);
 $path = $recover ? '/meeting/manage.php?recover=1' : '/meeting/manage.php';
 $booking = null;
 $bookings = [];
+$confirmed = false;
 $dayResults = [];
 $selectedDay = null;
 $selectedSlot = null;
@@ -49,6 +50,9 @@ try {
         $isParticipant = $booking->canManage($userId);
         if ($isParticipant) { $key = ''; }
         $path = $booking->managePath(!$isParticipant);
+        $confirmedRevision = filter_var($_GET['confirmed'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $confirmed = $confirmedRevision === (int)$booking->get('schedule_revision');
+        if ($confirmed) { $path .= '&confirmed=' . $confirmedRevision; }
         if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['download'])) {
             header('Content-Type: text/calendar; charset=UTF-8');
             header('Content-Disposition: attachment; filename="rendez-vous.ics"');
@@ -81,8 +85,9 @@ try {
             $previousRevision = (int)$booking->get('schedule_revision');
             meetingReschedule($booking, $userId, $key, $action === 'reschedule' ? $revision : null, $date, $time);
             $delivery = $booking->rescheduleDelivery();
-            if ((int)$booking->get('schedule_revision') > $previousRevision) {
-                $_SESSION['meeting_manage_flash'] = ['path' => $path, 'key' => 'reschedule_saved'];
+            $currentRevision = (int)$booking->get('schedule_revision');
+            if ($currentRevision > $previousRevision) {
+                $path = $booking->managePath(!$isParticipant) . '&confirmed=' . $currentRevision;
             } elseif (empty($delivery['notify']) && empty($delivery['email']) && empty($delivery['calendar'])) {
                 $_SESSION['meeting_manage_flash'] = ['path' => $path, 'key' => 'reschedule_delivery_done'];
             }
@@ -113,7 +118,7 @@ $pending = $booking && $booking->get('pending_start_at') instanceof DateTimeInte
 $past = $booking && $booking->get('start_at') <= $now;
 $delivery = $booking ? $booking->rescheduleDelivery() : [];
 $undelivered = !empty($delivery['notify']) || !empty($delivery['email']) || !empty($delivery['calendar']);
-if ($booking && !$pending && !$past) {
+if ($booking && !$confirmed && !$pending && !$past) {
     try {
         $originalStart = DateTimeImmutable::createFromInterface($booking->get('start_at'))->setTimezone($zone);
         $requestedMonth = $_GET['month'] ?? null;
@@ -142,7 +147,8 @@ if ($booking && !$pending && !$past) {
         }
     }
 }
-$heading = meetingT($recover ? 'recover_title' : ($booking ? 'reschedule_action' : 'reschedule_list'));
+$headingKey = $booking ? ($confirmed ? 'reschedule_confirmed_heading' : 'reschedule_action') : ($recover ? 'recover_title' : 'reschedule_list');
+$heading = meetingT($headingKey);
 $inlineFeedback = $kind === 'error' && in_array($feedback, ['reschedule_access', 'reschedule_calendar_unavailable', 'reschedule_calendar_changed',
     'storage', 'unavailable', 'date_invalid', 'recover_email_invalid'], true);
 ?>
@@ -162,8 +168,11 @@ $inlineFeedback = $kind === 'error' && in_array($feedback, ['reschedule_access',
     <div class="meeting-topbar">
         <a href="/omo/#calendar" class="meeting-brand"><span><img class="meeting-brand__logo" src="<?= meetingEscape(commonAssetUrl('/img/omo2/logo-omo-dark.png')) ?>" width="1076" height="332" alt="OMO2"></span></a>
     </div>
-    <section class="generic-soft-panel generic-soft-panel--elevated generic-soft-panel--stack meeting-summary">
-        <h1 class="generic-card-title generic-card-title--display"><?= meetingEscape($heading) ?></h1>
+    <section class="generic-soft-panel generic-soft-panel--elevated generic-soft-panel--stack meeting-summary<?= $confirmed ? ' meeting-summary--confirmed' : '' ?>">
+        <div class="meeting-summary__heading">
+            <?php if ($confirmed): ?><span class="meeting-success-mark"><?= meetingIcon('check') ?></span><?php endif; ?>
+            <h1 class="generic-card-title generic-card-title--display"><?= meetingEscape($heading) ?></h1>
+        </div>
         <?php if ($feedback): ?>
             <p class="generic-feedback is-<?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"<?= $inlineFeedback ? '' : ' data-meeting-feedback="' . $kind . '"' ?>><?= meetingEscape(meetingT($feedback)) ?></p>
         <?php endif; ?>
@@ -181,7 +190,7 @@ $inlineFeedback = $kind === 'error' && in_array($feedback, ['reschedule_access',
             <?php $title = commonExternalCalendarParseEvents((string)$booking->get('calendar_data'))[0]['title'] ?? ''; ?>
             <div class="generic-soft-panel generic-soft-panel--tinted generic-soft-panel--stack">
                 <?php if ($title !== ''): ?><h2 class="generic-card-title generic-card-title--medium"><?= meetingEscape($title) ?></h2><?php endif; ?>
-                <span class="generic-meta-label"><?= meetingEscape(meetingT('reschedule_current')) ?></span>
+                <span class="generic-meta-label"><?= meetingEscape(meetingT($confirmed ? 'reschedule_new' : 'reschedule_current')) ?></span>
                 <strong><?= meetingEscape(meetingScheduleText($booking->get('start_at'), $booking->get('end_at'))) ?></strong>
                 <span class="generic-help-text"><?= meetingEscape(meetingT('reschedule_zone')) ?></span>
                 <?php if ($method = $booking->meetingMethod()): ?><span><?= meetingEscape(meetingMethodLabel($method)) ?></span><?php endif; ?>
@@ -212,7 +221,7 @@ $inlineFeedback = $kind === 'error' && in_array($feedback, ['reschedule_access',
             <p class="meeting-muted"><?= meetingEscape(meetingT('reschedule_sign_in')) ?></p>
             <a class="generic-action-button generic-action-button--main" href="/omo/#calendar"><?= meetingEscape(meetingT('reschedule_open_omo')) ?></a>
         <?php endif; ?>
-        <?php if (!$recover && !$userId): ?>
+        <?php if (!$recover && !$booking && !$userId): ?>
             <a class="meeting-back" href="/meeting/manage.php?recover=1"><?= meetingEscape(meetingT('recover_title')) ?></a>
         <?php elseif ($booking && $userId && $booking->canManage($userId)): ?>
             <a class="meeting-back" href="/meeting/manage.php"><?= meetingEscape(meetingT('reschedule_list')) ?></a>

@@ -128,6 +128,20 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         assert.deepEqual(navigations, ['GET'], 'The selected time is reviewed before any change is submitted.');
         anonymousPage.off('request', trackNavigation);
 
+        const receiptUrl = new URL(manageUrl);
+        receiptUrl.searchParams.set('confirmed', String(config.manageRevision));
+        await anonymousPage.goto(receiptUrl.href);
+        await anonymousPage.getByRole('heading', {name: 'Rendez-vous déplacé', exact: true}).waitFor();
+        assert((await anonymousPage.locator('.meeting-summary').innerText()).includes(config.manageTime));
+        assert.equal(await anonymousPage.locator('.meeting-layout, [data-meeting-month-data], a[href*="recover=1"]').count(), 0,
+            'The confirmed revision shows the new schedule with no calendar or recovery link.');
+        const download = await anonymous.request.get(new URL(await anonymousPage.locator('a[href*="download=1"]').getAttribute('href'), receiptUrl).href);
+        assert.equal(download.status(), 200);
+        assert((await download.text()).includes('SEQUENCE:' + config.manageRevision));
+        await anonymousPage.reload();
+        await anonymousPage.getByRole('heading', {name: 'Rendez-vous déplacé', exact: true}).waitFor();
+        assert.equal(await anonymousPage.locator('.meeting-layout').count(), 0, 'Reload keeps the confirmation view.');
+
         const accountPage = await context.newPage();
         await accountPage.goto(config.origin + '/meeting/manage.php');
         await accountPage.locator(`a[href="${config.accountManagePath}"]`).click();

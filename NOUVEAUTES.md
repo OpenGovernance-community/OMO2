@@ -6,6 +6,8 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-12-10
 
+- Meeting. Après un déplacement, un récapitulatif confirme le nouvel horaire et permet de télécharger la fiche calendrier.
+
 - Meeting. Le déplacement d’un rendez-vous reprend le calendrier mensuel de la réservation, avec la charge de chaque jour et le choix des créneaux selon la durée du rendez-vous.
 
 - Meeting. L’hôte et le visiteur peuvent déplacer un rendez-vous à venir depuis OMO2 ou depuis le lien privé de confirmation. Le nouveau créneau est vérifié avant la mise à jour de l’agenda. Les deux parties reçoivent l’ancien et le nouvel horaire par notification OMO2 ou par e-mail. Les visiteurs peuvent retrouver le lien des réservations existantes par e-mail.
