@@ -1988,6 +1988,12 @@
 				foreach ($ownershipColumns as $ownershipColumn) {
 					$tableName = (string)$ownershipColumn['TABLE_NAME'];
 					$columnName = (string)$ownershipColumn['COLUMN_NAME'];
+					if ($tableName === MessagingMobileSession::tableName()) {
+						if (!MessagingMobileSession::revokeForUser($removedUserId)) {
+							throw new \RuntimeException('Unable to revoke the merged account’s mobile messaging sessions.');
+						}
+						continue;
+					}
 					if (in_array($tableName, array('user_login_token', 'user_remember'), true)) {
 						continue;
 					}

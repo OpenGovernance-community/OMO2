@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OMO Messagerie</string>
+    <string name="title_activity_main">OMO Messagerie</string>
+    <string name="package_name">org.omo2.messaging</string>
+    <string name="custom_url_scheme">org.omo2.messaging</string>
+</resources>

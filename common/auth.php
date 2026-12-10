@@ -1845,7 +1845,7 @@ function commonExpireLegacyAuthCookies()
 function commonLogoutUser()
 {
     unset($_SESSION['currentUser']);
-    unset($_SESSION['auth_security_version'], $_SESSION['common_csrf'], $_SESSION['pending_totp_setup']);
+    unset($_SESSION['auth_security_version'], $_SESSION['auth_delegated_identity'], $_SESSION['common_csrf'], $_SESSION['pending_totp_setup']);
     commonClearCurrentUserAllAdminModes();
     unset($_SESSION['permissionCacheByOrganization']);
     unset($_SESSION['userRef']);
@@ -2588,6 +2588,7 @@ function commonCompleteInteractiveLogin($userId, $remember, $ipAddress)
     session_regenerate_id(true);
     $_SESSION['currentUser'] = $userId;
     $_SESSION['auth_security_version'] = (int)$authenticatedUser->get('security_version');
+    unset($_SESSION['auth_delegated_identity']);
     commonClearCurrentUserAllAdminModes();
     unset($_SESSION['permissionCacheByOrganization']);
     commonStorePendingLoginToken(null);

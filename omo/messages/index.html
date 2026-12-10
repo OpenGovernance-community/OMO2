@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr" data-color-style="turquoise">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>Messagerie OMO</title>
+    <link rel="icon" href="/omo/icons/icon-192.png">
+    <link rel="stylesheet" href="/common/assets/components.css">
+    <link rel="stylesheet" href="/common/notifications/notifications.css">
+    <link rel="stylesheet" href="./app.css">
+    <script src="/common/notifications/notifications.js" defer></script>
+    <script type="module" src="./web.js"></script>
+</head>
+<body class="omo-message-page">
+    <div class="messaging-shell">
+        <div id="startup" class="messaging-startup" role="status">Chargement de la messagerie…</div>
+        <main id="login-screen" class="messaging-login-screen" hidden>
+            <section class="generic-soft-panel messaging-login-panel" aria-labelledby="login-heading">
+                <img src="/omo/icons/icon-192.png" class="messaging-login-logo" width="64" height="64" alt="">
+                <h1 id="login-heading">Messagerie OMO</h1>
+                <form id="server-form" class="messaging-server-form" hidden>
+                    <label class="generic-form-label" for="server-address">Adresse du serveur OMO</label>
+                    <input id="server-address" class="generic-form-control" type="text" inputmode="url" autocomplete="url"
+                        autocapitalize="off" spellcheck="false" placeholder="https://omo.exemple.ch" required maxlength="255"
+                        aria-describedby="server-hint">
+                    <p id="server-hint" class="messaging-muted">Utilisez l’adresse à laquelle vous ouvrez habituellement OMO.</p>
+                    <button class="generic-action-button generic-action-button--main" type="submit">Continuer avec OMO</button>
+                </form>
+                <a id="web-sign-in" class="generic-action-button generic-action-button--main" href="./" hidden>Se connecter à OMO</a>
+                <button id="retry-bootstrap" class="generic-action-button generic-action-button--secondary" type="button" hidden>Réessayer</button>
+                <p id="login-status" class="messaging-muted" role="status" hidden></p>
+            </section>
+        </main>
+        <div id="workspace" class="messaging-workspace" hidden>
+            <header class="messaging-header">
+                <div class="messaging-brand">
+                    <img src="/omo/icons/icon-192.png" width="38" height="38" alt="">
+                    <div class="messaging-brand-copy">
+                        <span>Messagerie</span>
+                        <small id="server-name" hidden></small>
+                    </div>
+                    <button id="change-server" class="generic-action-button generic-action-button--secondary" type="button" hidden>Changer de serveur</button>
+                </div>
+                <nav id="organizations" class="messaging-organizations" aria-label="Organisations"></nav>
+            </header>
+            <p id="network-status" class="messaging-network-status" role="status" hidden></p>
+            <main class="messaging-main">
+                <section id="channels-view" class="messaging-list-view" aria-labelledby="channels-title" hidden>
+                    <header class="messaging-screen-header">
+                        <h1 id="channels-title" class="generic-card-title generic-card-title--section">Mes canaux</h1>
+                        <button id="toggle-channels" class="generic-action-button generic-action-button--secondary" type="button">Tous les canaux</button>
+                    </header>
+                    <div id="channel-list" class="messaging-list-content"></div>
+                </section>
+                <section id="threads-view" class="messaging-list-view" aria-labelledby="threads-title" hidden>
+                    <header class="messaging-screen-header">
+                        <button class="generic-action-button generic-action-button--secondary" type="button" data-back>‹ Canaux</button>
+                        <button id="new-thread" class="generic-action-button generic-action-button--main" type="button">Nouveau fil</button>
+                        <h1 id="threads-title" class="generic-card-title generic-card-title--section messaging-full-row"></h1>
+                    </header>
+                    <div id="thread-list" class="messaging-list-content"></div>
+                </section>
+                <section id="conversation-view" class="messaging-conversation" aria-labelledby="conversation-title" hidden>
+                    <header class="messaging-screen-header messaging-thread-header">
+                        <button class="generic-action-button generic-action-button--secondary" type="button" data-back>‹ Fils</button>
+                        <div class="messaging-thread-heading">
+                            <h1 id="conversation-title" class="generic-card-title generic-card-title--medium"></h1>
+                            <p id="conversation-channel" class="messaging-muted"></p>
+                        </div>
+                        <button id="manage-thread" class="generic-action-button generic-action-button--secondary" type="button" hidden>Gérer</button>
+                    </header>
+                    <div id="history" class="messaging-history" tabindex="0" role="region" aria-label="Historique des messages">
+                        <button id="older-messages" class="generic-action-button generic-action-button--secondary" type="button" hidden>Messages précédents</button>
+                        <p id="empty-conversation" class="messaging-empty" hidden>Aucun message dans ce fil.</p>
+                        <ol id="message-list" class="messaging-message-list"></ol>
+                    </div>
+                    <div class="messaging-composer-area">
+                        <button id="latest-messages" class="generic-action-button generic-action-button--secondary" type="button" hidden>Voir les derniers messages</button>
+                        <p id="archive-note" class="messaging-muted" hidden>Ce fil est archivé.</p>
+                        <form id="message-form" class="messaging-composer" hidden>
+                            <label class="messaging-visually-hidden" for="message-text">Votre message</label>
+                            <textarea id="message-text" class="generic-form-control generic-form-control--compact" rows="2" required maxlength="4000"
+                                placeholder="Écrire un message…"></textarea>
+                            <button class="generic-action-button generic-action-button--main" type="submit">Envoyer</button>
+                        </form>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <dialog id="topic-dialog" class="generic-soft-panel messaging-dialog" aria-labelledby="topic-form-heading">
+        <form id="topic-form" class="messaging-dialog-form">
+            <h2 id="topic-form-heading" class="generic-card-title generic-card-title--section"></h2>
+            <div id="topic-title-group">
+                <label class="generic-form-label" for="topic-title">Titre du fil</label>
+                <input id="topic-title" class="generic-form-control" type="text" maxlength="120">
+            </div>
+            <p id="topic-confirmation" hidden></p>
+            <p id="topic-error" role="alert" class="messaging-form-error" hidden></p>
+            <div class="messaging-actions">
+                <button class="generic-action-button generic-action-button--secondary" type="button" data-close>Annuler</button>
+                <button id="topic-archive" class="generic-action-button generic-action-button--secondary" type="button" hidden></button>
+                <button id="topic-submit" class="generic-action-button generic-action-button--main" type="submit"></button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="server-dialog" class="generic-soft-panel messaging-dialog" aria-labelledby="server-dialog-heading">
+        <div class="messaging-dialog-form">
+            <h2 id="server-dialog-heading" class="generic-card-title generic-card-title--section">Changer de serveur</h2>
+            <p>Vous serez déconnecté de l’instance actuelle dans la messagerie. Vous pourrez ensuite saisir une autre adresse.</p>
+            <div class="messaging-actions">
+                <button class="generic-action-button generic-action-button--secondary" type="button" data-close>Annuler</button>
+                <button id="confirm-server-change" class="generic-action-button generic-action-button--main" type="button">Continuer</button>
+            </div>
+        </div>
+    </dialog>
+</body>
+</html>

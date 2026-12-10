@@ -7,6 +7,7 @@ class ChatThread extends DbObject
     const SUBJECT_DOCUMENT_PV = 'document_pv';
     const SUBJECT_DOCUMENT_PV_POINT = 'document_pv_point';
     const SUBJECT_PROJECT = 'project';
+    const SUBJECT_HOLON_TOPIC = 'holon_topic';
 
     public static function tableName()
     {
@@ -18,7 +19,7 @@ class ChatThread extends DbObject
         return [
             [['IDorganization', 'subject_type', 'subject_id'], 'required'],
             [['id', 'subject_id'], 'integer'],
-            [['IDorganization', 'IDuser_created'], 'fk'],
+            [['IDorganization', 'IDuser_created', 'IDchat_topic'], 'fk'],
             [['subject_type', 'title'], 'string'],
             [['parameters'], 'parameters'],
             [['active'], 'boolean'],
@@ -33,6 +34,7 @@ class ChatThread extends DbObject
             'id' => 'ID',
             'IDorganization' => 'Organisation',
             'IDuser_created' => 'Créateur',
+            'IDchat_topic' => 'Sujet de discussion',
             'subject_type' => 'Type d’objet',
             'subject_id' => 'Objet',
             'title' => 'Titre',
@@ -307,6 +309,9 @@ class ChatThread extends DbObject
 
         $this->set('subject_type', $subjectType);
         $this->set('subject_id', $subjectId);
+        if ($subjectType === self::SUBJECT_HOLON_TOPIC) {
+            $this->set('IDchat_topic', $subjectId);
+        }
         if ((int)$this->get('IDuser_created') <= 0) {
             $this->set('IDuser_created', null);
         }
@@ -314,9 +319,9 @@ class ChatThread extends DbObject
         return parent::save();
     }
 
-    public function getMessages($limit = 200, $afterMessageId = 0)
+    public function getMessages($limit = 200, $afterMessageId = 0, $beforeMessageId = 0)
     {
-        return ChatMessage::findByThreadId((int)$this->getId(), $limit, $afterMessageId);
+        return ChatMessage::findByThreadId((int)$this->getId(), $limit, $afterMessageId, $beforeMessageId);
     }
 }
 

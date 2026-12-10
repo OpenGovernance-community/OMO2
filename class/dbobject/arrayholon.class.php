@@ -98,7 +98,7 @@
 			return is_array($rows) ? $rows : array();
 		}
 
-		public function loadVisibilityTargetsForOrganization($organizationId, array $typeIds = array(2, 1))
+		public function loadVisibilityTargetsForOrganization($organizationId, array $typeIds = array(2, 1), $userId = null)
 		{
 			$organizationId = (int)$organizationId;
 			$typeIds = array_values(array_unique(array_filter(array_map('intval', $typeIds), static function ($typeId) {
@@ -116,7 +116,7 @@
 				return;
 			}
 
-			$rootHolon = $organization->getEnabledStructuralRootHolon();
+			$rootHolon = $organization->getEnabledStructuralRootHolon($userId);
 			if (!$rootHolon) {
 				return;
 			}

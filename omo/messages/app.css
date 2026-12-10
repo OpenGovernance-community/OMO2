@@ -1,0 +1,406 @@
+.omo-message-page {
+    margin: 0;
+    color: var(--color-text, #172b34);
+    background: var(--color-bg, #eef6f5);
+    font: 400 1rem/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.omo-message-page *,
+.omo-message-page *::before,
+.omo-message-page *::after {
+    box-sizing: border-box;
+}
+
+.omo-message-page [hidden],
+.omo-message-page dialog:not([open]) {
+    display: none !important;
+}
+
+.omo-message-page :is(h1, h2, p) {
+    margin: 0;
+}
+
+.messaging-shell {
+    max-width: 760px;
+    margin-inline: auto;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--color-surface-raised, #fff);
+}
+
+.messaging-startup,
+.messaging-login-screen,
+.messaging-authorization {
+    display: grid;
+    min-height: 100%;
+    align-content: center;
+    justify-items: center;
+    padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+        max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+.messaging-authorization {
+    min-height: 100vh;
+}
+
+.messaging-login-screen {
+    height: 100%;
+    overflow: auto;
+    align-content: safe center;
+}
+
+.messaging-login-panel,
+.messaging-authorization > section {
+    width: min(100%, 430px);
+}
+
+.messaging-login-panel {
+    display: grid;
+    gap: 18px;
+    --param-soft-panel-padding-block: 26px;
+    --param-soft-panel-padding-inline: clamp(18px, 6vw, 30px);
+}
+
+.messaging-login-logo {
+    border-radius: 14px;
+}
+
+.messaging-login-panel h1 {
+    font-size: clamp(1.6rem, 7vw, 2rem);
+    line-height: 1.15;
+    letter-spacing: -.025em;
+}
+
+.messaging-server-form,
+.messaging-dialog-form {
+    display: grid;
+    gap: 10px;
+}
+
+.messaging-server-form > button {
+    justify-self: start;
+    margin-top: 4px;
+}
+
+.messaging-muted {
+    color: var(--color-text-light, #52696b);
+    font-size: .875rem;
+}
+
+.messaging-workspace,
+.messaging-list-view,
+.messaging-conversation {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.messaging-header {
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+        8px max(14px, env(safe-area-inset-left));
+    background: var(--color-surface-alt, #f0fbf8);
+    border-bottom: 1px solid var(--color-border, #b9e7df);
+}
+
+.messaging-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 8px;
+}
+
+.messaging-brand img {
+    border-radius: 10px;
+}
+
+.messaging-brand-copy {
+    flex: 1;
+    min-width: 0;
+    font-weight: 720;
+    letter-spacing: -.02em;
+}
+
+.messaging-brand-copy small {
+    display: block;
+    overflow: hidden;
+    color: var(--color-text-light, #52696b);
+    font-weight: 450;
+    letter-spacing: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.messaging-organizations {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-block: 2px 3px;
+}
+
+.messaging-organizations .generic-action-button {
+    flex: 0 0 auto;
+    max-width: min(230px, 80vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.messaging-main {
+    min-height: 0;
+    flex: 1;
+    background: var(--color-surface-raised, #fff);
+}
+
+.messaging-screen-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+}
+
+.messaging-full-row {
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.messaging-network-status {
+    padding: 6px max(14px, env(safe-area-inset-right)) 6px max(14px, env(safe-area-inset-left));
+    color: var(--color-text-light, #52696b);
+    background: var(--color-surface-alt, #f0fbf8);
+    font-size: .875rem;
+}
+
+.messaging-list-content,
+.messaging-history {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.messaging-list-content {
+    padding: 0 max(14px, env(safe-area-inset-right))
+        max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+.messaging-group-heading {
+    padding: 10px 0 4px;
+    color: var(--color-text-light, #52696b);
+    font-size: .875rem;
+    font-weight: 650;
+}
+
+.messaging-rows,
+.messaging-message-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.messaging-rows > li + li {
+    border-top: 1px solid var(--color-border, #dce6e6);
+}
+
+.messaging-row {
+    display: flex;
+    width: 100%;
+    min-height: 66px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 5px;
+    border: 0;
+    border-radius: 9px;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    font: inherit;
+}
+
+button.messaging-row {
+    cursor: pointer;
+}
+
+button.messaging-row:hover,
+button.messaging-row:focus-visible {
+    background: var(--color-surface-alt, #f0fbf8);
+}
+
+.messaging-avatar {
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--color-primary, #0f766e);
+    background: var(--color-surface-alt, #e8f6f3);
+    font-weight: 700;
+    font-size: .83rem;
+}
+
+.messaging-avatar--role {
+    border-radius: 13px;
+}
+
+.messaging-row-copy {
+    display: grid;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+}
+
+.messaging-row-copy > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.messaging-unread {
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding-inline: 5px;
+    border-radius: 99px;
+    color: #fff;
+    background: var(--color-primary, #0f766e);
+    font-size: .75rem;
+    font-weight: 650;
+}
+
+.messaging-chevron {
+    color: var(--color-text-light, #52696b);
+    font-size: 1.3rem;
+}
+
+.messaging-thread-header {
+    flex-wrap: nowrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border, #dce6e6);
+}
+
+.messaging-thread-heading {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.messaging-history {
+    padding: 16px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+    background: var(--color-surface, #f8fffe);
+    overflow-anchor: none;
+}
+
+.messaging-history > button {
+    display: flex;
+    margin: 0 auto 14px;
+}
+
+.messaging-message-list {
+    display: grid;
+    gap: 8px;
+}
+
+.messaging-message {
+    min-width: 0;
+    max-width: min(86%, 520px);
+    justify-self: start;
+    padding: 8px 12px 10px;
+    border: 1px solid var(--color-border, #dce6e6);
+    border-radius: 3px 14px 14px 14px;
+    background: var(--color-surface-raised, #fff);
+}
+
+.messaging-message--own {
+    justify-self: end;
+    border-radius: 14px 3px 14px 14px;
+    background: var(--color-surface-alt, #e9f7f4);
+}
+
+.messaging-message-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    color: var(--color-text-light, #52696b);
+    font-size: .78rem;
+    overflow-wrap: anywhere;
+}
+
+.messaging-message p {
+    margin-top: 3px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.messaging-composer-area {
+    padding: 8px max(14px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--color-surface-raised, #fff);
+    border-top: 1px solid var(--color-border, #dce6e6);
+}
+
+.messaging-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.messaging-composer textarea.generic-form-control {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+}
+
+.messaging-empty {
+    padding: 30px 12px;
+    text-align: center;
+    color: var(--color-text-light, #52696b);
+}
+
+.messaging-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.messaging-dialog {
+    width: min(430px, calc(100% - 28px));
+    color: inherit;
+    --param-soft-panel-padding-block: 20px;
+    --param-soft-panel-padding-inline: 20px;
+}
+
+.messaging-dialog::backdrop {
+    background: rgb(21 45 49 / 42%);
+}
+
+.messaging-form-error {
+    color: var(--color-danger, #a01f30);
+    font-size: .875rem;
+}
+
+.messaging-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+@media (pointer: coarse) {
+    .messaging-shell .generic-action-button,
+    .messaging-dialog .generic-action-button {
+        min-height: 44px;
+    }
+}
+
+@media (min-width: 800px) {
+    .messaging-shell {
+        border-inline: 1px solid var(--color-border, #dce6e6);
+    }
+}

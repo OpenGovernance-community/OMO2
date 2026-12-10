@@ -4,6 +4,12 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-12-03
+
+- Messagerie OMO. Première application Capacitor pour Android et iPhone avec choix du serveur, connexion au compte OMO, onglets par organisation et canaux filtrés selon les affiliations. Les membres peuvent créer des fils, échanger des messages et retrouver les non-lus sur leurs appareils. Les auteurs et responsables peuvent renommer, archiver et rouvrir les fils.
+
+- Messagerie OMO. La variante de développement Android accepte le certificat local installé dans l’émulateur pour tester l’application avec le serveur Docker via HTTPS.
+
 ## 2026-11-30
 
 - Visioconférence. La transcription originale peut être utilisée seule sur la page hôte. Le compteur affiche son tarif dès la sélection de cette option.

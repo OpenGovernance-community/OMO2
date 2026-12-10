@@ -24,7 +24,7 @@ class ChatMessage extends DbObject
             [['IDchat_thread', 'IDorganization', 'message_type', 'content'], 'required'],
             [['id'], 'integer'],
             [['IDchat_thread', 'IDorganization', 'IDuser', 'IDdecision_participant', 'IDdocument_share_link'], 'fk'],
-            [['message_type', 'author_name'], 'string'],
+            [['message_type', 'author_name', 'client_key'], 'string'],
             [['content'], 'text'],
             [['parameters', 'reactions'], 'parameters'],
             [['created_at', 'updated_at'], 'datetime'],
@@ -44,6 +44,7 @@ class ChatMessage extends DbObject
             'message_type' => 'Type',
             'content' => 'Message',
             'author_name' => 'Nom de l’auteur',
+            'client_key' => 'Clé de requête',
             'parameters' => 'Paramètres',
             'reactions' => 'Réactions',
             'created_at' => 'Création',
@@ -64,6 +65,7 @@ class ChatMessage extends DbObject
         return [
             'message_type' => 20,
             'author_name' => 190,
+            'client_key' => 32,
         ];
     }
 
@@ -92,7 +94,7 @@ class ChatMessage extends DbObject
             ['id' => $messageId, 'counts' => json_encode($counts, JSON_THROW_ON_ERROR)]);
     }
 
-    public static function findByThreadId($threadId, $limit = 200, $afterMessageId = 0)
+    public static function findByThreadId($threadId, $limit = 200, $afterMessageId = 0, $beforeMessageId = 0)
     {
         $threadId = (int)$threadId;
         $limit = max(1, min(500, (int)$limit));
@@ -101,32 +103,22 @@ class ChatMessage extends DbObject
             return [];
         }
 
+        $query = 'SELECT * FROM `chat_message` WHERE `IDchat_thread` = :thread_id';
+        $parameters = ['thread_id' => $threadId];
         if ($afterMessageId > 0) {
-            $rows = self::fetchAll(
-                'SELECT * FROM `chat_message`
-                 WHERE `IDchat_thread` = :thread_id
-                   AND `id` > :after_message_id
-                 ORDER BY `id` ASC
-                 LIMIT ' . $limit,
-                [
-                    'thread_id' => $threadId,
-                    'after_message_id' => $afterMessageId,
-                ]
-            );
-        } else {
-            $rows = self::fetchAll(
-                'SELECT * FROM `chat_message`
-                 WHERE `IDchat_thread` = :thread_id
-                 ORDER BY `id` DESC
-                 LIMIT ' . $limit,
-                ['thread_id' => $threadId]
-            );
-            if (is_array($rows)) {
-                $rows = array_reverse($rows);
-            }
+            $query .= ' AND `id` > :cursor';
+            $parameters['cursor'] = $afterMessageId;
+        } elseif ((int)$beforeMessageId > 0) {
+            $query .= ' AND `id` < :cursor';
+            $parameters['cursor'] = (int)$beforeMessageId;
         }
+        $query .= ' ORDER BY `id` ' . ($afterMessageId > 0 ? 'ASC' : 'DESC') . ' LIMIT ' . $limit;
+        $rows = self::fetchAll($query, $parameters);
         if (!is_array($rows)) {
             return [];
+        }
+        if ($afterMessageId === 0) {
+            $rows = array_reverse($rows);
         }
 
         $messages = [];
@@ -162,7 +154,13 @@ class ChatMessage extends DbObject
         })));
     }
 
-    public static function createUserMessage(ChatThread $thread, $userId, $content, $isAnonymous = false, $anonymousByAuthor = false, $participantId = 0, $documentShareLinkId = 0)
+    public static function findByClientKey(int $threadId, int $userId, string $key): ?self
+    {
+        $message = new self();
+        return $message->load([['IDchat_thread', $threadId], ['IDuser', $userId], ['client_key', $key]]) ? $message : null;
+    }
+
+    public static function createUserMessage(ChatThread $thread, $userId, $content, $isAnonymous = false, $anonymousByAuthor = false, $participantId = 0, $documentShareLinkId = 0, ?string $clientKey = null)
     {
         $message = new self();
         $message->set('IDchat_thread', (int)$thread->getId());
@@ -172,6 +170,9 @@ class ChatMessage extends DbObject
         $message->set('IDdocument_share_link', (int)$documentShareLinkId > 0 ? (int)$documentShareLinkId : null);
         $message->set('message_type', self::TYPE_USER);
         $message->set('content', trim((string)$content));
+        if ($clientKey !== null) {
+            $message->set('client_key', $clientKey);
+        }
         $message->set('parameters', [
             'is_anonymous' => !empty($isAnonymous) ? 1 : 0,
             'anonymous_by_author' => !empty($anonymousByAuthor) ? 1 : 0,

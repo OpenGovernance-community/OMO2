@@ -32,7 +32,7 @@ ErrorDocument  404  /404.php
 RewriteEngine On
 
 RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
-RewriteRule ^(?:docker|sql|tests|test|vendor|class|db|includes|scripts)(?:/|$) - [F,L]
+RewriteRule ^(?:docker|sql|tests|test|vendor|class|db|includes|scripts|mobile)(?:/|$) - [F,L]
 
 # Uploaded files must never reach an executable handler, including alternate suffixes.
 RewriteRule ^img/upload/.*\.(?:php[0-9]*|phtml|phar|cgi|pl|py|sh|shtml)(?:[./]|$) - [F,L,NC]

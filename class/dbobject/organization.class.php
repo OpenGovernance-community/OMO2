@@ -3010,7 +3010,7 @@
 				if (!is_array($scopeUpdateResult) || empty($scopeUpdateResult['status'])) {
 					throw new \RuntimeException('Les portées des documents lies à ce membre n’ont pas pu être mises à jour.');
 				}
-				$handlers = array('Holon', 'Rule', 'Project', 'ProjectUser', 'ProjectFollower', 'StatIndicator', 'StatIndicatorValue', 'Checklist', 'ControlActivity', 'Document', 'DocumentPvPoint', 'Event', 'History', 'Tension', 'DecisionProcess', 'DecisionParticipant', 'DecisionProposal', 'ChatThread', 'ChatMessage', 'DeferredProposal', 'UserCompetenceValidation');
+				$handlers = array('Holon', 'Rule', 'Project', 'ProjectUser', 'ProjectFollower', 'StatIndicator', 'StatIndicatorValue', 'Checklist', 'ControlActivity', 'Document', 'DocumentPvPoint', 'Event', 'History', 'Tension', 'DecisionProcess', 'DecisionParticipant', 'DecisionProposal', 'ChatTopic', 'ChatThread', 'ChatMessage', 'DeferredProposal', 'UserCompetenceValidation');
 				foreach ($handlers as $handler) {
 					$className = '\\dbObject\\' . $handler;
 					if (!$className::handleUserDeparture($organizationId, $userId, (int)$ghostUser->getId())) {

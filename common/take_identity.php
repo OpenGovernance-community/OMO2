@@ -73,6 +73,7 @@ commonExpireLegacyAuthCookies();
 $_SESSION = [
     'currentUser' => $targetUserId,
     'auth_security_version' => (int)$targetUser->get('security_version'),
+    'auth_delegated_identity' => true,
     'currentOrganization' => $organizationId,
 ];
 session_write_close();

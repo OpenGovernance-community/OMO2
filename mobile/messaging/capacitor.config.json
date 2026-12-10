@@ -1,0 +1,16 @@
+{
+  "appId": "org.omo2.messaging",
+  "appName": "OMO Messagerie",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}
