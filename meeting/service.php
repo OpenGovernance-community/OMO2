@@ -128,7 +128,8 @@ function meetingResolveMethod(MeetingProfile $profile, $id, bool $useDefault = f
     throw new RuntimeException('method_invalid');
 }
 
-function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeImmutable $now, int $durationMinutes = 30, int $preparationMinutes = 0, int $closingMinutes = 0): array
+function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeImmutable $now, int $durationMinutes = 30,
+    int $preparationMinutes = 0, int $closingMinutes = 0, ?DateTimeInterface $originalStart = null): array
 {
     $durationMinutes = meetingValidateDuration($durationMinutes, MeetingProfile::MAX_DURATION_MINUTES);
     $preparationMinutes = MeetingProfile::validateBufferMinutes($preparationMinutes);
@@ -169,7 +170,7 @@ function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeI
     foreach ($slots as $index => &$slot) {
         $occupiedStart = $slot['start']->modify('-' . $preparationMinutes . ' minutes');
         $occupiedEnd = $slot['start']->modify('+' . ($durationMinutes + $closingMinutes) . ' minutes');
-        $slot['bookable'] = $occupiedStart > $now && !meetingOverlap($occupiedStart, $occupiedEnd, $busy);
+        $slot['bookable'] = $slot['start'] != $originalStart && $occupiedStart > $now && !meetingOverlap($occupiedStart, $occupiedEnd, $busy);
         $slot['booking_end'] = $slot['start']->modify('+' . $durationMinutes . ' minutes');
         for ($offset = 0; $offset < $requiredSlots; $offset++) {
             $next = $slots[$index + $offset] ?? null;
@@ -194,6 +195,14 @@ function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeI
         'slots' => $slots, 'workingCount' => $workingCount, 'busySlotCount' => $busySlotCount];
 }
 
+function meetingFindSlot(array $dayResult, string $time): ?array
+{
+    foreach ($dayResult['slots'] as $slot) {
+        if ($slot['time'] === $time && $slot['bookable']) { return $slot; }
+    }
+    return null;
+}
+
 function meetingSave($object): void
 {
     $result = $object->save();
@@ -216,8 +225,35 @@ function meetingCalendarQueryRange(DateTimeImmutable $month, DateTimeImmutable $
         $month->modify('+1 month +' . $closing . ' minutes')];
 }
 
+function meetingAvailableMonth(MeetingProfile $profile, DateTimeImmutable $month, DateTimeImmutable $now, int $durationMinutes,
+    int $preparationMinutes, int $closingMinutes, ?MeetingBooking $booking = null): array
+{
+    [$start, $end] = meetingCalendarQueryRange($month, $now, $preparationMinutes, $closingMinutes);
+    // Keep navigation usable even when the cached calendars only cover part of the month.
+    $coverage = $booking ? [$start, $end] : null;
+    $busy = meetingBusy($profile, $start, $end, except: (string)($booking?->get('token') ?? ''), coverage: $coverage);
+    $hours = $booking ? $profile->hours() : $profile->availabilityHours();
+    $originalStart = $booking?->get('start_at');
+    $lastDate = $now->modify('+365 days');
+    $nextMonth = $month->modify('+1 month');
+    $today = $now->setTime(0, 0);
+    $days = [];
+    for ($day = $month; $day < $nextMonth; $day = $day->modify('+1 day')) {
+        $date = $day->format('Y-m-d');
+        if ($day > $lastDate) {
+            $days[$date] = ['state' => 'closed', 'slots' => []];
+        } elseif ($coverage && $day >= $today && ($day->modify('-' . $preparationMinutes . ' minutes') < $coverage[0]
+            || $day->modify('+1 day +' . $closingMinutes . ' minutes') > $coverage[1])) {
+            $days[$date] = ['state' => 'closed', 'label' => 'occupied', 'slots' => []];
+        } else {
+            $days[$date] = meetingDay($day, $hours, $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes, $originalStart);
+        }
+    }
+    return $days;
+}
+
 function meetingBusy(MeetingProfile $profile, DateTimeImmutable $start, DateTimeImmutable $end,
-    bool $live = false, string $except = '', ?callable $request = null): array
+    bool $live = false, string $except = '', ?callable $request = null, ?array &$coverage = null): array
 {
     $uid = (int)$profile->get('IDuser');
     $storageZone = new DateTimeZone(date_default_timezone_get());
@@ -261,7 +297,11 @@ function meetingBusy(MeetingProfile $profile, DateTimeImmutable $start, DateTime
         }
         if (!$live || $isIcs) {
             [$coveredStart, $coveredEnd] = ExternalCalendar::synchronizationRange($calendar->get('last_sync_at'));
-            if ($storageStart < $coveredStart || $storageEnd > $coveredEnd) { throw new RuntimeException('unavailable'); }
+            if ($coverage !== null) {
+                $coverage = [max($coverage[0], $coveredStart), min($coverage[1], $coveredEnd)];
+            } elseif ($storageStart < $coveredStart || $storageEnd > $coveredEnd) {
+                throw new RuntimeException('unavailable');
+            }
         }
     }
     $external = new ArrayExternalCalendarEvent();
@@ -415,10 +455,8 @@ function meetingBook(int $userId, array $draft, ?callable $request = null, ?call
                 $closingMinutes = (int)($existing ? $booking->get('closing_minutes') : $profile->get('closing_minutes'));
                 $busy = meetingBusy($profile, $day->modify('-' . $preparationMinutes . ' minutes'),
                     $day->modify('+1 day +' . $closingMinutes . ' minutes'), true, $draft['token'], $request);
-                $slot = null;
-                foreach (meetingDay($day, $profile->availabilityHours(), $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes)['slots'] as $candidate) {
-                    if ($candidate['time'] === $draft['time'] && $candidate['bookable']) { $slot = $candidate; }
-                }
+                $dayResult = meetingDay($day, $profile->availabilityHours(), $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes);
+                $slot = meetingFindSlot($dayResult, $draft['time']);
                 if (!$slot) { throw new RuntimeException('slot_taken'); }
                 if (!$existing) {
                     $guestUserId = (int)($draft['guest_user_id'] ?? 0);

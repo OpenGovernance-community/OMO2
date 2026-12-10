@@ -12,8 +12,7 @@ function meetingRescheduleProfile(MeetingBooking $booking): MeetingProfile
     return $profile;
 }
 
-function meetingRescheduleSlots(MeetingBooking $booking, MeetingProfile $profile, DateTimeImmutable $day,
-    DateTimeImmutable $now, bool $live = false, ?callable $request = null): array
+function meetingRescheduleTiming(MeetingBooking $booking): array
 {
     $duration = (int)(($booking->get('end_at')->getTimestamp() - $booking->get('start_at')->getTimestamp()) / 60);
     $preparation = (int)$booking->get('preparation_minutes');
@@ -23,10 +22,7 @@ function meetingRescheduleSlots(MeetingBooking $booking, MeetingProfile $profile
         $preparation = (int)$cached->get('preparation_minutes');
         $closing = (int)$cached->get('closing_minutes');
     }
-    $busy = meetingBusy($profile, $day->modify('-' . $preparation . ' minutes'), $day->modify('+1 day +' . $closing . ' minutes'),
-        $live, (string)$booking->get('token'), $request);
-    return array_values(array_filter(meetingDay($day, $profile->hours(), $busy, $now, $duration, $preparation, $closing)['slots'],
-        static fn(array $slot): bool => $slot['bookable'] && $slot['start'] != $booking->get('start_at')));
+    return [$duration, $preparation, $closing];
 }
 
 function meetingCalendarItem(MeetingBooking $booking, ExternalCalendar $calendar, string $resource, callable $request): array
@@ -130,8 +126,11 @@ function meetingReschedule(MeetingBooking $booking, int $userId, string $key, ?i
                 }
                 $day = meetingDate($date, $zone);
                 if ($day < $now->setTime(0, 0) || $day > $now->modify('+365 days')) { throw new RuntimeException('date_invalid'); }
-                $slots = array_column(meetingRescheduleSlots($booking, $profile, $day, $now, true, $request), null, 'time');
-                $slot = $slots[$time] ?? null;
+                [$duration, $preparation, $closing] = meetingRescheduleTiming($booking);
+                $busy = meetingBusy($profile, $day->modify('-' . $preparation . ' minutes'),
+                    $day->modify('+1 day +' . $closing . ' minutes'), true, (string)$booking->get('token'), $request);
+                $dayResult = meetingDay($day, $profile->hours(), $busy, $now, $duration, $preparation, $closing, $booking->get('start_at'));
+                $slot = meetingFindSlot($dayResult, $time);
                 if (!$slot) {
                     if ($retry) { meetingClearPendingReschedule($booking); }
                     throw new RuntimeException('slot_taken');
