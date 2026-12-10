@@ -339,9 +339,24 @@ try {
     meetingExpect($code === 404 && !str_contains($page, 'name="revision"'), 'The account route denies an anonymous visitor.');
     [$code, $page] = $http($booking->managePath() . '&key=' . $draft['token']);
     meetingExpect($code === 404 && !str_contains($page, 'name="revision"'), 'The ICS identifier cannot open the private page.');
-    [$code, $page] = $http($booking->managePath(true));
-    meetingExpect($code === 200 && str_contains($page, meetingT('reschedule_action')) && str_contains($page, 'name="revision"'),
-        'The previous email link shows available replacement slots without an account.');
+    $managePath = $booking->managePath(true);
+    [$code, $page] = $http($managePath . '&duration=30');
+    meetingExpect($code === 200 && str_contains($page, 'meeting-calendar__day') && str_contains($page, 'meeting-legend')
+        && str_contains($page, 'meeting-slot') && !str_contains($page, 'name="revision"'),
+        'The previous email link shows the shared month, occupancy legend and original day’s replacement slots.');
+    preg_match('/<script type="application\/json" data-meeting-month-data>(.*?)<\/script>/s', $page, $managePayload);
+    $manageMonth = json_decode($managePayload[1], true, 512, JSON_THROW_ON_ERROR);
+    meetingExpect($manageMonth['durationSlots'] === 2 && $manageMonth['selectedDate'] === $draft['date'] && $manageMonth['path'] === $managePath,
+        'The monthly picker opens on the appointment date with a fixed duration and private navigation URL.');
+    $nextMonth = meetingDate($draft['date'], $zone)->modify('first day of next month')->format('Y-m');
+    [$code, $page] = $http($managePath . '&month=' . $nextMonth);
+    meetingExpect($code === 200 && str_contains($page, '"month":"' . $nextMonth . '"') && !str_contains($page, 'name="revision"'),
+        'A private link can browse another month before choosing a day.');
+    [$code, $page] = $http($managePath . '&date=' . $draft['date'] . '&time=' . $draft['time']);
+    meetingExpect($code === 200 && !str_contains($page, 'name="revision"'), 'The current start time cannot be confirmed as a change.');
+    [$code, $page] = $http($managePath . '&date=' . $draft['date'] . '&time=16:00');
+    meetingExpect($code === 200 && str_contains($page, '16:00 - 17:00') && str_contains($page, 'name="revision"')
+        && str_contains($page, meetingEscape(meetingT('reschedule_confirm'))), 'Only a valid replacement opens confirmation with the original duration.');
     [$code, $page] = $http($booking->managePath(true), ['action' => 'reschedule']);
     meetingExpect($code === 403, 'A private link still requires the form CSRF token to submit a change.');
     [$code, $download] = $http($booking->managePath(true) . '&download=1');
@@ -370,7 +385,6 @@ try {
     $confirmation = (static function () use ($booking, $profile, $zone, $path): string {
         $receipt = $booking; $draft = null; $selectedSlot = null; $csrf = 'fixture'; $error = '';
         $ownerName = 'fixture'; $ownerPhoto = ''; $now = new DateTimeImmutable('now', $zone);
-        $monthKeys = [1 => 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
         ob_start();
         require dirname(__DIR__) . '/meeting/view.php';
         return (string)ob_get_clean();

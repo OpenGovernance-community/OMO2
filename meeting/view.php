@@ -1,6 +1,6 @@
 <?php
 // Public booking presentation, rendered only through index.php.
-if (!isset($csrf, $month)) { http_response_code(404); exit; }
+if (!isset($csrf, $now)) { http_response_code(404); exit; }
 require_once dirname(__DIR__) . '/common/meeting/steps.php';
 require_once __DIR__ . '/availability-view.php';
 $displayName = trim($ownerName);

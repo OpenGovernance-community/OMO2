@@ -94,7 +94,7 @@ function meetingRenderAvailability(string $path, DateTimeImmutable $month, DateT
                     $dateLabel = $monthData['dates'][$date] . ' : ' . $dayLabel;
                     $occupationAttributes = !empty($data['busySlotCount']) ? ' data-busy-slots="' . (int)$data['busySlotCount'] . '" style="--param-freebusy-busy-hue:' . (48 * (1 - $data['busySlotCount'] / $data['workingCount'])) . '"' : '';
                     ?>
-                    <?php if ($data['state'] === 'closed'): ?><span class="meeting-calendar__day" data-state="closed" aria-label="<?= meetingEscape($dateLabel) ?>"><?=(('') === '' ? '' : '')?><strong><?= (int)substr($date, -2) ?></strong></span>
+                    <?php if ($data['state'] === 'closed'): ?><span class="meeting-calendar__day" data-state="closed" title="<?= meetingEscape($dayLabel) ?>" aria-label="<?= meetingEscape($dateLabel) ?>"><strong><?= (int)substr($date, -2) ?></strong></span>
                     <?php else: ?><a class="meeting-calendar__day" data-date="<?= meetingEscape($date) ?>" data-state="<?= $data['state'] ?>"<?= $occupationAttributes ?> title="<?= meetingEscape($dayLabel) ?>" href="<?= meetingEscape($url(['date' => $date], '#meeting-times')) ?>" aria-label="<?= meetingEscape($dateLabel) ?>" <?= $selectedDate === $date ? 'aria-current="date"' : '' ?>><strong><?= (int)substr($date, -2) ?></strong></a><?php endif; ?>
                 <?php endforeach; ?>
             </div>
