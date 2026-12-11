@@ -364,6 +364,20 @@ function meetingGuestIcs(MeetingBooking $booking): string
         $source['location'], 0, 0, (int)$booking->get('schedule_revision'));
 }
 
+function meetingInvitationIcs(string $ics, string $organizer, string $attendee): string
+{
+    $calendarAddress = static function (string $address): string {
+        $at = strrpos($address, '@');
+        return 'mailto:' . str_replace('%2B', '+', rawurlencode(substr($address, 0, $at))) . substr($address, $at);
+    };
+    $properties = [
+        'ORGANIZER;CN=OMO:' . $calendarAddress($organizer),
+        'ATTENDEE;PARTSTAT=ACCEPTED;RSVP=FALSE:' . $calendarAddress($attendee),
+    ];
+    if (!str_contains($ics, "\r\nSEQUENCE:")) { $properties[] = 'SEQUENCE:0'; }
+    return str_replace("\r\nBEGIN:VEVENT\r\n", "\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n" . meetingFoldIcs($properties), $ics);
+}
+
 function meetingMailFrom(): array
 {
     $from = trim((string)($GLOBALS['mailUser'] ?? ''));
@@ -379,10 +393,20 @@ function meetingMailFrom(): array
 function meetingMail(MeetingBooking $booking, ?string $change = null): bool
 {
     require_once dirname(__DIR__) . '/common/email_layout.php';
+    $from = meetingMailFrom();
+    $recipient = (string)$booking->get('guest_email');
     $ics = meetingGuestIcs($booking);
     $events = commonExternalCalendarParseEvents($ics);
     $title = $events[0]['title'] ?? meetingT('title');
     $start = DateTimeImmutable::createFromInterface($booking->get('start_at'))->setTimezone(new DateTimeZone('Europe/Zurich'));
+    $intro = $change ?? meetingT('mail_body', ['date' => $start->format('d.m.Y H:i'),
+        'duration' => (int)(($booking->get('end_at')->getTimestamp() - $booking->get('start_at')->getTimestamp()) / 60)]);
+    $details = [
+        meetingT('name') . ' : ' . (string)$booking->get('guest_name') . "\n" . meetingT('email') . ' : ' . $recipient,
+        meetingT('reason') . " :\n" . (string)$booking->get('reason'),
+    ];
+    if ($method = $booking->meetingMethod()) { $details[] = meetingT('method') . ' : ' . meetingMethodLabel($method); }
+
     $manageUrl = '';
     if ($booking->getId() && $booking->get('manage_token')) {
         try { $manageUrl = commonSecurityUrl($booking->managePath(true)); }
@@ -393,20 +417,24 @@ function meetingMail(MeetingBooking $booking, ?string $change = null): bool
     $body = commonRenderMailLayout([
         'brand_name' => 'OMO',
         'heading' => meetingT($change === null ? 'confirmed' : 'reschedule_saved'),
-        'intro_html' => commonMailTextToHtml($change ?? meetingT('mail_body', ['date' => $start->format('d.m.Y H:i'),
-            'duration' => (int)(($booking->get('end_at')->getTimestamp() - $booking->get('start_at')->getTimestamp()) / 60)])),
+        'intro_html' => commonMailTextToHtml($intro),
         'body_html' => commonMailTextToHtml($title),
-        'details_html' => commonMailTextToHtml(
-            meetingT('name') . ' : ' . (string)$booking->get('guest_name') . "\n"
-            . meetingT('email') . ' : ' . (string)$booking->get('guest_email')
-        ) . commonMailTextToHtml(meetingT('reason') . " :\n" . (string)$booking->get('reason'))
-            . ($booking->meetingMethod() ? commonMailTextToHtml(meetingT('method') . ' : ' . meetingMethodLabel($booking->meetingMethod())) : ''),
+        'details_html' => commonMailTextToHtml(implode("\n\n", $details)),
         'button_label' => meetingT('reschedule_action'),
         'button_url' => $manageUrl,
     ]);
-    if ($change !== null) { $title = meetingT('reschedule_mail_subject', ['title' => $title]); }
-    try { return myHTMLMail(meetingMailFrom(), $booking->get('guest_email'), $title, $body, null, null,
-        [['name' => 'rendez-vous.ics', 'type' => 'text/calendar; charset=UTF-8', 'content' => $ics]]); }
+    // External visitors receive the original invitation and its updates through email.
+    $invitation = (int)$booking->get('IDuser_guest') <= 0 && filter_var($recipient, FILTER_VALIDATE_EMAIL)
+        ? meetingInvitationIcs($ics, $from[0], $recipient) : null;
+    $plainText = $invitation === null ? null : trim(implode("\n\n", [$title, $intro, ...$details, $manageUrl]));
+    $subject = $change === null ? $title : meetingT('reschedule_mail_subject', ['title' => $title]);
+    $attachment = [
+        'name' => 'rendez-vous.ics',
+        // The mail has one scheduling part, with the same ICS available as a download.
+        'type' => $invitation === null ? 'text/calendar; charset=UTF-8' : 'application/octet-stream',
+        'content' => $invitation ?? $ics,
+    ];
+    try { return myHTMLMail($from, $recipient, $subject, $body, attachments: [$attachment], plainTextBody: $plainText, calendarRequest: $invitation); }
     catch (Throwable $exception) { error_log('Meeting confirmation email failed'); return false; }
 }
 

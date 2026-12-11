@@ -9056,6 +9056,9 @@
 			try {
 				$pdo->beginTransaction();
 				OrganizationTransferConfiguration::apply($target, OrganizationTransferConfiguration::capture($source));
+				if (!TensionSettings::initializeFromModel($sourceId, $targetId)) {
+					throw new \RuntimeException(self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele'));
+				}
 				$target->set('isModel', false);
 				if (empty($target->save()['status'])) {
 					throw new \RuntimeException(self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele'));
@@ -9195,6 +9198,9 @@
 			if ($source->load((int)$sourceRootHolon->get('IDorganization'))) {
 				$this->setPropertyTypeSettings($source->getPropertyTypeSettings());
 				if (empty($this->save()['status'])) return ['status' => false, 'message' => self::uiMessage('impossible_de_copier_les_types_de_proprietes_du_modele')];
+				if (!TensionSettings::initializeFromModel((int)$source->getId(), (int)$this->getId())) {
+					return ['status' => false, 'message' => self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele')];
+				}
 			}
 			$targetRootHolon = $this->createStructuralRootHolon($userId, $sourceRootHolon);
 			if (!$targetRootHolon) {

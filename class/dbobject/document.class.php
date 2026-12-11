@@ -1883,6 +1883,20 @@
 					'document_id_tension' => $documentId,
 				]
 			);
+			$linkRows = is_array($linkRows) ? $linkRows : [];
+			$tensionViewer = null;
+			foreach ($linkRows as $index => $linkRow) {
+				if ($linkRow['link_type'] !== 'tension') {
+					continue;
+				}
+				$tensionViewer ??= ObjectVisibility::buildCurrentViewerContext($organizationId);
+				$tension = new Tension();
+				if (!$tension->load((int)$linkRow['target_id']) || !$tension->viewerCanSee($tensionViewer)) {
+					unset($linkRows[$index]);
+					continue;
+				}
+				$linkRows[$index]['title'] = (string)$tension->get('title');
+			}
 
 			$resourceType = (int)$this->get('IDevent') > 0 ? 'event' : 'document';
 			$resourceId = (int)$this->get('IDevent') > 0 ? (int)$this->get('IDevent') : $documentId;
@@ -1949,7 +1963,7 @@
 			return hash('sha256', (string)json_encode([
 				'document' => $documentState,
 				'points' => is_array($pointRows) ? $pointRows : [],
-				'links' => is_array($linkRows) ? $linkRows : [],
+				'links' => array_values($linkRows),
 				'attendance' => is_array($attendanceRows) ? $attendanceRows : [],
 				'discussions' => is_array($discussionRows) ? $discussionRows : [],
 				'organization_history_id' => \dbObject\History::getLatestOrganizationEntryId($organizationId),

@@ -58,6 +58,8 @@ function omoParametersIndexSourceLang()
         'parameters.index.card.server_admin.eyebrow' => ['text' => 'Maintenance', 'context' => 'Small eyebrow label shown on the server administration card of the settings hub.'],
         'parameters.index.card.server_admin.description' => ['text' => 'Ouvrir les réglages globaux sensibles du fichier .env, hors configuration de la base de données.', 'context' => 'Card description used to open the sensitive server environment settings popup from the settings hub.'],
         'parameters.index.card.lexicon.title' => ['text' => 'Lexique', 'context' => 'Card title used to open the organization lexicon editor from the settings hub.'],
+        'parameters.index.card.tensions.title' => ['text' => 'Types de tensions', 'context' => 'Card opening the organization tension catalog.'],
+        'parameters.index.card.tensions.description' => ['text' => 'Définir les types de tensions et les champs de suivi de cette organisation.', 'context' => 'Description of the organization tension catalog card.'],
         'parameters.index.card.lexicon.eyebrow' => ['text' => 'Vocabulaire', 'context' => 'Small eyebrow label shown on the organization lexicon card.'],
         'parameters.index.card.lexicon.description' => ['text' => 'Adapter les termes utilisés dans l’interface de cette organisation.', 'context' => 'Card description used to open the organization lexicon editor.'],
         'parameters.index.card.lexicon.admin_mode_required' => ['text' => 'Activez le mode {adminLabel} dans votre profil pour ouvrir ce paramètre.', 'context' => 'Card description shown when an organization admin has not enabled admin mode for the organization lexicon editor.'],

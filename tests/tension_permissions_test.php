@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once dirname(__DIR__) . '/shared_functions.php';
 
-use dbObject\{Application, DbObject, Holon, Organization, OrganizationApplication, Permission, Tension, User, UserHolon, UserOrganization};
+use dbObject\{Application, ArrayTension, DbObject, Holon, ObjectVisibility, Organization, OrganizationApplication, Permission, Tension, TensionSettings, User, UserHolon, UserOrganization};
 
 function tensionExpect(bool $condition, string $message): void
 {
@@ -101,6 +101,95 @@ try {
     tensionExpect($organization->saveEditorPermissions((int)$template->getId(), []), 'Remove the final template assignment.');
     tensionExpect($can((int)$other->getId()) && $can(null)
         && Tension::canCreateInOrganizationContext($oid, (int)$source->getId(), $unassignedUid), 'Removing the last assignment must restore default access for all members.');
+    $create = static function (array $values, ?int $holonId = null) use ($oid, $unassignedUid): Tension {
+        $record = new Tension();
+        $result = $record->createInOrganizationContext($oid, $holonId, $unassignedUid, $values + [
+            'title' => 'Tension fixture', 'description' => 'Recorded for follow-up.',
+        ]);
+        tensionExpect(!empty($result['status']), 'Tension creation must succeed: ' . json_encode($result));
+        return $record;
+    };
+    $personal = $create(['tension_type' => 'personal', 'personal_need' => 'A private need.']);
+    $interpersonal = $create(['tension_type' => 'interpersonal']);
+    $sharedInterpersonal = $create(['tension_type' => 'interpersonal', 'visibility_type' => 'organization']);
+    $organizationWide = $create(['tension_type' => 'dysfunction']);
+    $roleWide = $create(['tension_type' => 'improvement', 'visibility_type' => 'role'], (int)$instance->getId());
+    $roleInSource = $makeSpace(['name' => 'Circle role', 'IDtypeholon' => 1, 'IDholon_parent' => $source->getId()]);
+    $otherRole = $create(['visibility_type' => 'role'], (int)$roleInSource->getId());
+    $circleWide = $create(['tension_type' => 'structure', 'visibility_type' => 'circle'], (int)$roleInSource->getId());
+    $otherCircle = $create(['visibility_type' => 'circle'], (int)$other->getId());
+    $viewer = ObjectVisibility::buildCurrentViewerContext($oid, $uid);
+    tensionExpect($personal->get('visibility_type') === 'self' && !$personal->viewerCanSee($viewer), 'Personal tensions are private by default.');
+    tensionExpect($interpersonal->get('visibility_type') === 'self' && !$interpersonal->viewerCanSee($viewer), 'Interpersonal tensions are private by default.');
+    tensionExpect($sharedInterpersonal->viewerCanSee($viewer), 'The author can explicitly share an interpersonal tension.');
+    tensionExpect($organizationWide->get('visibility_type') === 'organization' && $organizationWide->viewerCanSee($viewer), 'Other types default to organization visibility.');
+    tensionExpect($roleWide->viewerCanSee($viewer) && !$otherRole->viewerCanSee($viewer), 'A role scope is limited to members of the attached role.');
+    tensionExpect($circleWide->viewerCanSee($viewer) && !$otherCircle->viewerCanSee($viewer), 'A circle scope follows the circle of the attached role.');
+    $viewer['hasAdminOverride'] = true;
+    tensionExpect(!$personal->viewerCanSee($viewer), 'Private tensions stay with their author in admin mode.');
+
+    $shared = new ArrayTension();
+    $shared->loadForViewer($oid, $uid, true);
+    $ids = array_map(static fn($item): int => (int)$item->getId(), iterator_to_array($shared));
+    tensionExpect(in_array((int)$roleWide->getId(), $ids, true) && in_array((int)$circleWide->getId(), $ids, true)
+        && in_array((int)$sharedInterpersonal->getId(), $ids, true) && !in_array((int)$interpersonal->getId(), $ids, true)
+        && !in_array((int)$personal->getId(), $ids, true) && !in_array((int)$otherRole->getId(), $ids, true), 'The shared list follows effective visibility.');
+
+    $invalid = new Tension();
+    tensionExpect(empty($invalid->createInOrganizationContext($oid, (int)$source->getId(), $uid, [
+        'title' => 'Invalid role scope', 'description' => 'The destination is a circle.', 'visibility_type' => 'role',
+    ])['status']), 'A role scope cannot be saved on a circle.');
+    tensionExpect(($organizationWide->updateInOrganizationContext($oid, null, $uid, 1, ['title' => 'Unauthorized edit'])['reason'] ?? '') === 'edit_forbidden', 'Shared tensions are editable by their author only.');
+    $revision = (int)$personal->get('revision');
+    tensionExpect(!empty($personal->updateInOrganizationContext($oid, null, $unassignedUid, $revision, [
+        'tension_type' => 'improvement', 'outcome' => 'Measured <b>result</b>.', 'IDuser' => (string)$uid,
+    ])['status']), 'An author can add follow-up information after the initial save.');
+    $reloaded = new Tension();
+    tensionExpect($reloaded->load($personal->getId(), true) && $reloaded->get('visibility_type') === 'self'
+        && (int)$reloaded->get('IDuser') === $unassignedUid
+        && $reloaded->getFollowUp() === ['personal_need' => 'A private need.', 'outcome' => 'Measured result.'], 'Reclassification preserves visibility, authorship and previous notes.');
+    tensionExpect(($reloaded->updateInOrganizationContext($oid, null, $unassignedUid, $revision, ['visibility_type' => 'organization'])['reason'] ?? '') === 'stale', 'A stale version cannot change the audience.');
+    tensionExpect(!$reloaded->viewerCanSee($viewer), 'The rejected audience change preserves privacy.');
+
+    $catalog = TensionSettings::forOrganization($oid)->getTypes();
+    $customType = 'type_0000000000000001';
+    $lesson = 'field_0000000000000001';
+    $reviewDate = 'field_0000000000000002';
+    $catalog[$customType] = ['label' => 'Amélioration du service', 'active' => true, 'fields' => [
+        $lesson => ['label' => 'Apprentissage', 'format' => 'text', 'active' => true],
+        $reviewDate => ['label' => 'Date de bilan', 'format' => 'date', 'active' => true],
+    ]];
+    $savedCatalog = TensionSettings::saveForOrganization($oid, 0, $catalog);
+    tensionExpect($savedCatalog === ['status' => true, 'revision' => 1], 'A custom tension catalog can be saved.');
+    tensionExpect(TensionSettings::saveForOrganization($oid, 0, $catalog)['reason'] === 'stale', 'Concurrent settings edits require the latest revision.');
+    tensionExpect(!isset(TensionSettings::forOrganization((int)$foreign->getId())->getTypes()[$customType]), 'Custom types belong to one organization.');
+
+    $custom = $create(['tension_type' => $customType, 'follow_up' => [$reviewDate => '2026-12-22'], 'catalog_revision' => 1]);
+    $customRevision = (int)$custom->get('revision');
+    tensionExpect(!$custom->isHandled(), 'A draft with incomplete follow-up can be saved.');
+    tensionExpect(empty($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'is_handled' => '1', 'follow_up' => [$lesson => '<p> </p>'],
+    ])['status']) && !$custom->isHandled(), 'Blank or markup-only fields block completion on the server.');
+    tensionExpect(empty($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'is_handled' => '1', 'follow_up' => [$lesson => 'Un retour utile.', $reviewDate => '2026-02-31'],
+    ])['status']), 'An invalid date does not satisfy a required date field.');
+    tensionExpect(!empty($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'is_handled' => '1', 'follow_up' => [$lesson => 'Un retour utile.', $reviewDate => 'n/a'],
+    ])['status']) && $custom->isHandled(), 'A completed record accepts n/a in a date field.');
+    $customRevision = (int)$custom->get('revision');
+    tensionExpect(empty($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'follow_up' => [$lesson => ''],
+    ])['status']) && $custom->getFollowUp()[$lesson] === 'Un retour utile.', 'An edit cannot leave a handled record incomplete.');
+
+    $catalog[$customType]['fields'][$reviewDate]['active'] = false;
+    tensionExpect(TensionSettings::saveForOrganization($oid, 1, $catalog)['status'], 'An unused field can be disabled.');
+    tensionExpect(($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'catalog_revision' => 1, 'is_handled' => '0',
+    ])['reason'] ?? '') === 'catalog_stale', 'A stale form cannot save against a changed catalog.');
+    tensionExpect(!empty($custom->updateInOrganizationContext($oid, null, $unassignedUid, $customRevision, [
+        'catalog_revision' => 2, 'is_handled' => '0',
+    ])['status']) && !$custom->isHandled() && $custom->getFollowUp()[$reviewDate] === 'n/a', 'Reopening preserves answers to disabled fields.');
+
     tensionExpect($tension->canDeleteInOrganizationContext($oid, $uid), 'The author can remove their tension.');
     tensionExpect(!$tension->canDeleteInOrganizationContext($oid, $unassignedUid), 'Another member cannot remove someone else s tension.');
     tensionExpect(!$tension->deleteInOrganizationContext((int)$foreign->getId(), $uid)
@@ -109,11 +198,11 @@ try {
     tensionExpect($tension->deleteInOrganizationContext($oid, $uid), 'Authorized removal must succeed.');
     $removed = new Tension();
     tensionExpect($removed->load($tension->getId()) && !(bool)$removed->get('active'), 'Removal must preserve the record for meeting minute references.');
-    $activeTensions = new \dbObject\ArrayTension();
+    $activeTensions = new ArrayTension();
     $activeTensions->loadForOrganization($oid);
     tensionExpect(!in_array((int)$tension->getId(), array_map(static fn($item): int => (int)$item->getId(), iterator_to_array($activeTensions)), true), 'Removed tensions must disappear from active organization lists.');
     tensionExpect(!$removed->deleteInOrganizationContext($oid, $uid), 'Already removed tensions cannot be removed again.');
-    echo "tension_permissions_test: OK (creation scopes, author-only removal, organization isolation, retained references, active lists, rollback)\n";
+    echo "tension_permissions_test: OK (creation scopes, visibility, organization catalogs, handled validation, removal, rollback)\n";
 } finally {
     if ($pdo->inTransaction()) { $pdo->rollBack(); }
     DbObject::$preload = [];

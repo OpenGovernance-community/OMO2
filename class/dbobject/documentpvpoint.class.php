@@ -649,17 +649,25 @@ class DocumentPvPoint extends DbObject
         return $items;
     }
 
-    public function getTensionItems(): array
+    public function getTensionItems(int $organizationId = 0, ?int $viewerUserId = null): array
     {
         if (!self::tableExists('document_pv_point_tension') || !self::tableExists('tension')) {
             return [];
         }
+        if ($organizationId <= 0) {
+            $document = new Document();
+            if (!$document->load((int)$this->get('IDdocument'))) {
+                return [];
+            }
+            $organizationId = (int)$document->get('IDorganization');
+        }
+        $viewer = ObjectVisibility::buildCurrentViewerContext($organizationId, $viewerUserId);
+        if ($viewer['type'] !== 'user') {
+            return [];
+        }
 
         $rows = self::fetchAll(
-            "SELECT
-                t.id,
-                t.title,
-                l.position
+            "SELECT t.*
             FROM document_pv_point_tension l
             INNER JOIN tension t
                 ON t.id = l.IDtension
@@ -675,13 +683,17 @@ class DocumentPvPoint extends DbObject
 
         $items = [];
         foreach ($rows as $row) {
-            $label = trim((string)($row['title'] ?? ''));
+            $tension = new Tension();
+            if (!$tension->hydrateFromDatabaseRow($row, true) || !$tension->viewerCanSee($viewer)) {
+                continue;
+            }
+            $label = trim((string)$tension->get('title'));
             if ($label === '') {
-                $label = 'Tension #' . (int)($row['id'] ?? 0);
+                $label = 'Tension #' . (int)$tension->getId();
             }
 
             $items[] = [
-                'id' => (int)($row['id'] ?? 0),
+                'id' => (int)$tension->getId(),
                 'label' => $label,
             ];
         }
@@ -1922,6 +1934,7 @@ class DocumentPvPoint extends DbObject
             && $this->getEditingUserId() === $currentUserId;
         $takeoverData = $this->buildEditTakeoverData($currentUserId, $currentLockToken);
         $contentHtml = $this->getRenderedContentForViewer($organizationId, $renderOptions);
+        $tensions = $this->getTensionItems($organizationId, $currentUserId > 0 ? $currentUserId : null);
         $syncVersion = hash('sha256', (string)json_encode([
             'item_type' => self::normalizeItemType($this->get('item_type')),
             'parent_id' => (int)$this->get('IDparent'),
@@ -1932,6 +1945,7 @@ class DocumentPvPoint extends DbObject
             'author_email' => trim((string)$this->get('author_email')),
             'concerned_holon_id' => (int)$this->get('IDholon_concerned'),
             'content' => (string)$this->get('content'),
+            'tensions' => $tensions,
             'desired_duration_minutes' => $this->getDurationMinutesValue('desired_duration_minutes'),
             'actual_duration_minutes' => $this->getDurationMinutesValue('actual_duration_minutes'),
             'pointtype' => self::normalizePointType($this->get('pointtype')),
@@ -1962,7 +1976,7 @@ class DocumentPvPoint extends DbObject
             'concernedHolonId' => (int)$this->get('IDholon_concerned'),
             'concernedHolonLabel' => $this->getConcernedHolonLabel(),
             'addressedHolons' => $this->getAddressedHolonItems(),
-            'tensions' => $this->getTensionItems(),
+            'tensions' => $tensions,
             'desiredDurationMinutes' => $this->getDurationMinutesValue('desired_duration_minutes'),
             'actualDurationMinutes' => $this->getDurationMinutesValue('actual_duration_minutes'),
             'isHandled' => $this->isHandled(),

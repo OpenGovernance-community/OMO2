@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once dirname(__DIR__) . '/shared_functions.php';
 require_once dirname(__DIR__) . '/common/auth.php';
 
-use dbObject\{DbObject, PdoDbhCompat, Organization, OrganizationExport, Holon, User, UserOrganization};
+use dbObject\{ArrayTension, DbObject, PdoDbhCompat, Organization, OrganizationExport, Holon, Tension, TensionSettings, User, UserOrganization};
 
 function modelImagesCheck(bool $ok, string $message): void
 {
@@ -79,6 +79,8 @@ try {
         modelImagesCheck(!empty($result['status']), 'Create from model: ' . ($result['message'] ?? 'failed'));
         $target = $result['organization'];
         $target->load($target->getId(), true);
+        $defaults = TensionSettings::forOrganization((int)$target->getId());
+        modelImagesCheck(!$defaults->getId() && $defaults->getTypes() === TensionSettings::defaultTypes(), 'A model with standard types uses the default catalog.');
         modelImagesCheck(!$target->get('logo') && !$target->get('banner'), 'New organization has no inherited logo or banner');
         modelImagesCheck(!$target->get('description') && !$target->get('url'), 'New organization has no inherited description or URL');
         foreach ([$root, $template, $circle, $instance] as $sourceHolon) {
@@ -88,15 +90,40 @@ try {
         }
     }
 
+    $modelId = (int)$sourceModel->getId();
+    $catalog = TensionSettings::defaultTypes();
+    foreach ($catalog as &$type) {
+        $type['active'] = false;
+    }
+    unset($type);
+    $customType = 'type_0000000000000001';
+    $catalog[$customType] = ['label' => 'Suivi des engagements', 'active' => true, 'fields' => [
+        'field_0000000000000001' => ['label' => 'Date de bilan', 'format' => 'date', 'active' => true],
+    ]];
+    modelImagesCheck(TensionSettings::saveForOrganization($modelId, 0, $catalog)['status'], 'A custom type can replace all active built-in types.');
+    modelImagesFixture(Tension::class, [
+        'IDorganization' => $modelId, 'IDuser' => $actor->getId(), 'tension_type' => $customType,
+        'title' => 'Private model tension', 'description' => 'Private contents.', 'visibility_type' => 'self', 'active' => true,
+    ]);
+
     $initialized = modelImagesFixture(Organization::class, ['name' => 'Initialized from model']);
     $result = $initialized->initializeStructure($actor->getId(), $root->getId());
     modelImagesCheck(!empty($result['status']), 'Initialize from model: ' . ($result['message'] ?? 'failed'));
+    modelImagesCheck(TensionSettings::forOrganization((int)$initialized->getId())->getTypes() === $catalog, 'Structural initialization copies the customized tension catalog.');
     $tree = $initialized->getStructureCompactExportData($result['rootHolon']);
     $iconCount = 0;
     array_walk_recursive($tree['holons'], static function ($value, $key) use (&$iconCount) {
         if ($key === 'icon' && $value) $iconCount++;
     });
     modelImagesCheck($iconCount === 0, 'Structural initialization also omits model icons');
+
+    $configured = modelImagesFixture(Organization::class, ['name' => 'Preconfigured organization']);
+    $localCatalog = TensionSettings::defaultTypes();
+    $localCatalog[Tension::TYPE_GENERAL]['label'] = 'Suivi interne';
+    $configuredId = (int)$configured->getId();
+    modelImagesCheck(TensionSettings::saveForOrganization($configuredId, 0, $localCatalog)['status'], 'A destination can configure its catalog before structural initialization.');
+    $result = $configured->initializeStructure($actor->getId(), $root->getId());
+    modelImagesCheck(!empty($result['status']) && TensionSettings::forOrganization($configuredId)->getTypes() === $localCatalog, 'Structural initialization preserves a saved destination catalog.');
 
     // Ordinary archive imports must still retain their own media references.
     $selected = ['structure' => true];
@@ -115,6 +142,16 @@ try {
         'logo' => 'newimage', 'description' => 'New organization description', 'url' => 'https://example.org/new',
     ]);
     modelImagesCheck(!empty($result['status']), 'Create with custom logo: ' . ($result['message'] ?? 'failed'));
+    $targetId = (int)$result['organization']->getId();
+    $targetCatalog = TensionSettings::forOrganization($targetId);
+    modelImagesCheck($targetCatalog->getTypes() === $catalog && TensionSettings::defaultType($targetCatalog->getTypes()) === $customType, 'New organizations copy customized types, fields, and inactive built-ins.');
+    $tensions = new ArrayTension();
+    $tensions->loadForOrganization($targetId, true);
+    modelImagesCheck(count($tensions) === 0, 'The copied catalog contains no model tension records.');
+    $targetTypes = $targetCatalog->getTypes();
+    $targetTypes[$customType]['label'] = 'Suivi local';
+    modelImagesCheck(TensionSettings::saveForOrganization($targetId, (int)$targetCatalog->get('revision'), $targetTypes)['status']
+        && TensionSettings::forOrganization($modelId)->getTypes() === $catalog, 'The destination can edit its copy independently.');
     $customLogo = $result['organization']->get('logo');
     modelImagesCheck($customLogo && $customLogo !== $modelImage && is_file($storage . $customLogo), 'Explicit custom logo is saved separately');
     $result['organization']->load($result['organization']->getId(), true);

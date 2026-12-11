@@ -205,6 +205,22 @@ $holonTemplateCardIconUrl = '/img/omo-parameters/holon-template.png';
             <button
                 type="button"
                 class="omo-settings__card omo-card omo-card--interactive omo-settings__card--admin-mode-required"
+                data-omo-settings-drawer-title="<?= omoApiEscape(omoParametersIndexT('parameters.index.card.tensions.title')) ?>"
+                data-omo-settings-drawer-url="/omo/api/parameters/tensions/index.php"
+                data-omo-settings-drawer-mode="fetch"
+                <?= $isOrganizationAdminModeEnabled ? '' : 'disabled aria-disabled="true"' ?>
+            >
+                <span class="omo-settings__card-head">
+                    <span class="omo-settings__card-icon-shell"><img class="omo-settings__card-icon black-icon" src="/common/assets/icon-topbar-tension.png" alt="" loading="lazy"></span>
+                    <strong class="generic-card-title generic-card-title--big"><?= omoApiEscape(omoParametersIndexT('parameters.index.card.tensions.title')) ?></strong>
+                </span>
+                <span class="omo-settings__card-description generic-description"><?= omoApiEscape(omoParametersIndexT($isOrganizationAdminModeEnabled ? 'parameters.index.card.tensions.description' : 'parameters.index.card.organization.admin_mode_required', ['adminLabel' => $organizationAdminLabel])) ?></span>
+                <span class="omo-settings__card-footer" aria-hidden="true"><span class="omo-settings__card-cta generic-action-button generic-action-button--compact <?= $isOrganizationAdminModeEnabled ? 'generic-action-button--main' : 'generic-action-button--secondary' ?>"><?= omoApiEscape($isOrganizationAdminModeEnabled ? omoParametersUiT('editer') : omoParametersIndexT('parameters.index.card.organization.admin_mode_cta', ['adminLabel' => $organizationAdminLabel])) ?></span></span>
+            </button>
+
+            <button
+                type="button"
+                class="omo-settings__card omo-card omo-card--interactive omo-settings__card--admin-mode-required"
                 data-omo-settings-drawer-title="<?= htmlspecialchars(omoParametersIndexT('parameters.index.card.organization.title'), ENT_QUOTES, 'UTF-8') ?>"
                 data-omo-settings-drawer-url="/popup/organization_create.php?oid=<?= (int)$currentOrganizationId ?>"
                 data-omo-settings-drawer-mode="fetch"

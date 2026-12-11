@@ -6,6 +6,14 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 
 ## 2026-12-10
 
+- Tensions. Une organisation créée à partir d’un modèle récupère son catalogue de types de tensions personnalisé, avec les champs et les types désactivés. Ce catalogue peut aussi servir de réglage initial lorsqu’une structure est mise en place depuis un modèle.
+
+- Tensions. Chaque organisation peut configurer ses types de tensions et leurs champs de texte ou de date dans les paramètres. Le statut « Traité » demande de renseigner tous les champs de suivi du type choisi. La mention « n/a » est acceptée pour un champ sans objet.
+
+- Tensions. Depuis la barre supérieure, choisissez un type et complétez les champs de suivi au fil du traitement. À la création, les tensions personnelles et interpersonnelles ont une visibilité personnelle par défaut. Les tensions existantes restent personnelles. Pour retrouver les fiches visibles à l’échelle d’un rôle, d’un cercle ou de l’organisation, ouvrez « Tensions partagées ».
+
+- Meeting. Les e-mails destinés aux visiteurs externes envoient une invitation calendrier dès la confirmation et une mise à jour du même événement à chaque déplacement.
+
 - Meeting. Après un déplacement, un récapitulatif confirme le nouvel horaire et permet de télécharger la fiche calendrier.
 
 - Meeting. Le déplacement d’un rendez-vous reprend le calendrier mensuel de la réservation, avec la charge de chaque jour et le choix des créneaux selon la durée du rendez-vous.

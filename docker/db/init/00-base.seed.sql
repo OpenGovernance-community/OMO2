@@ -4438,7 +4438,9 @@ INSERT INTO `sql_migration` VALUES
 ('2026-10-15-04-meeting-identified-visitor.sql','e91aa9df9d6642379cbc528da1aa00c0246f81338c86b0d1c0dd6cf183c77ba6','2026-12-10 12:19:43'),
 ('2026-10-16-03-project-creation-context.sql','7f9e9418a18a740f80771a66a5d40905020fc318862a6bd5120137a718d26d37','2026-10-16 10:55:59'),
 ('2026-10-16-04-pv-point-handled-at.sql','4ce84a6f8a6a8a24f01b21ab06935b5f4b664ea0af15c7cc45da5496fc31e45d','2026-10-16 11:28:31'),
-('2026-12-10-01-meeting-rescheduling.sql','9fa4c517a6c60a8e00c8e045bb9164b0fd76f42d119ef3925b42d3b89e62867e','2026-12-10 12:19:43');
+('2026-12-10-01-meeting-rescheduling.sql','9fa4c517a6c60a8e00c8e045bb9164b0fd76f42d119ef3925b42d3b89e62867e','2026-12-10 12:19:43'),
+('2026-12-10-02-tension-type-visibility.sql','9ba50253bda5eb61fb0322246eaac51d5fcaaeda4102c0ae9a81e362a09ab055','2026-12-10 13:35:00'),
+('2026-12-10-03-tension-settings-and-status.sql','93afa0d37898f2130e6273300ced8cf1599fb129a55a9421971e09600ec0e737','2026-12-10 14:59:16');
 /*!40000 ALTER TABLE `sql_migration` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -4741,9 +4743,23 @@ CREATE TABLE `tension` (
   `IDuser` int(11) NOT NULL,
   `title` varchar(80) NOT NULL,
   `description` text NOT NULL,
+  `tension_type` varchar(30) NOT NULL DEFAULT 'general',
+  `visibility_type` varchar(30) NOT NULL DEFAULT 'self',
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
   `datecreation` datetime NOT NULL DEFAULT current_timestamp(),
   `datemodification` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `active` tinyint(1) NOT NULL DEFAULT 1,
+  `expected` text DEFAULT NULL,
+  `impact` text DEFAULT NULL,
+  `immediate_measure` text DEFAULT NULL,
+  `causes` text DEFAULT NULL,
+  `personal_need` text DEFAULT NULL,
+  `governance_context` text DEFAULT NULL,
+  `next_step` text DEFAULT NULL,
+  `verification` text DEFAULT NULL,
+  `outcome` text DEFAULT NULL,
+  `follow_up` mediumtext DEFAULT NULL,
+  `handled_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_tension_organization` (`IDorganization`),
   KEY `idx_tension_holon` (`IDholon`),
@@ -4760,6 +4776,32 @@ CREATE TABLE `tension` (
 LOCK TABLES `tension` WRITE;
 /*!40000 ALTER TABLE `tension` DISABLE KEYS */;
 /*!40000 ALTER TABLE `tension` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `tension_settings`
+--
+
+DROP TABLE IF EXISTS `tension_settings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `tension_settings` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `IDorganization` int(11) NOT NULL,
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
+  `configuration` mediumtext NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_tension_settings_organization` (`IDorganization`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `tension_settings`
+--
+
+LOCK TABLES `tension_settings` WRITE;
+/*!40000 ALTER TABLE `tension_settings` DISABLE KEYS */;
+/*!40000 ALTER TABLE `tension_settings` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
