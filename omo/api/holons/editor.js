@@ -1607,6 +1607,13 @@ function renderInheritedValue(property) {
         return '';
     }
 
+    if ([6, 7].includes(Number(property.formatId))) {
+        return '<div class="omo-holon-create__inherited">'
+            + '<div class="omo-holon-create__inherited-label generic-card-title generic-card-title--eyebrow">'
+            + omoUiHtml('valeur_heritee', 'Valeur héritée') + '</div>'
+            + renderReadonlyPropertyValue(property, inheritedValue) + '</div>';
+    }
+
     if (Number(property.formatId || 0) === 2) {
         const items = getPropertyPreviewItems(property, inheritedValue);
 
@@ -1884,6 +1891,12 @@ function buildPropertiesForTemplate(template, sourceProperties) {
 
 // Rend options modèles
 function renderTemplateOptions(preferredTemplateId) {
+    if (state.data.isCrossLink) {
+        const source = getTemplates()[0];
+        elements.template.replaceChildren(new Option(source.name, String(source.id)));
+        elements.template.disabled = true;
+        return;
+    }
     window.omoHolonTemplateOptions(elements.template, getTemplates(), {
         selectedId: preferredTemplateId,
         contextHolonId: state.data.contextHolonId

@@ -8,7 +8,7 @@ use dbObject\ArrayOrganization;
 use dbObject\ArrayProject;
 use dbObject\Authority;
 
-const OMO_STRUCTURE_CACHE_VERSION = 8;
+const OMO_STRUCTURE_CACHE_VERSION = 9;
 
 function omoStructureLoadProjectTitles(array $representation, int $organizationId, $shareLink): array
 {

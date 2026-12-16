@@ -41,6 +41,9 @@ function omoGetOrgPanelSourceLang(): array
             'text' => 'Déplacer',
             'context' => 'Action menu label to move the current holon in the left panel.',
         ],
+        'leftbar.actions.cross_link' => ['text' => 'Créer un lien transverse', 'context' => 'Represent the selected role or circle in another circle.'],
+        'leftbar.cross_link' => ['text' => 'Lien transverse', 'context' => 'Header of a representation role.'],
+        'leftbar.represents' => ['text' => 'Représente {name}', 'context' => 'Navigate to the source role or circle of a cross-link.'],
         'leftbar.actions.share_as_model' => [
             'text' => 'Partager comme modèle',
             'context' => 'Action menu label to publish the current organization as a public model.',
@@ -1144,7 +1147,8 @@ $breadcrumb = array_values(array_filter($currentHolon->getPathHolons(), function
 }));
 $sections = omoBuildSections($currentHolon);
 $childNavigation = omoBuildChildNavigation($currentHolon);
-$holonTypeLabel = omoGetHolonHeaderLabel($currentHolon);
+$crossLinkSource = $currentHolon->getCrossLinkSource();
+$holonTypeLabel = $crossLinkSource ? t('leftbar.cross_link') : omoGetHolonHeaderLabel($currentHolon);
 $holonIconUrl = trim((string)$currentHolon->getEffectiveIcon());
 if ($holonIconUrl === 'newimage') {
     $holonIconUrl = '';
@@ -1188,7 +1192,8 @@ $editTemplateContextId = $isCurrentTemplateHolon && $currentHolon->getParentHolo
 $canAddMembers = $currentHolon->isAllowed('CAN_ADD_MEMBER');
 $canCreateChildHolon = $currentHolon->isAllowed('CAN_ADD_HOLON') && in_array((int)$currentHolon->get('IDtypeholon'), array(2, 3, 4), true);
 $canEditHolon = ($currentHolon->isAllowed('CAN_EDIT_HOLON', false) || (!$isCurrentTemplateHolon && \dbObject\Property::canActOnAnyType($currentHolon))) && in_array((int)$currentHolon->get('IDtypeholon'), array(1, 2, 3, 4), true);
-$canMoveHolon = !$isCurrentTemplateHolon && $currentHolon->isAllowed('CAN_MOVE_HOLON') && in_array((int)$currentHolon->get('IDtypeholon'), array(1, 2, 3), true);
+$canMoveHolon = !$crossLinkSource && !$isCurrentTemplateHolon && $currentHolon->isAllowed('CAN_MOVE_HOLON') && in_array((int)$currentHolon->get('IDtypeholon'), array(1, 2, 3), true);
+$canCreateCrossLink = $currentHolon->canCreateCrossLink();
 $canDeleteHolon = $currentHolon->isAllowed('CAN_DELETE_HOLON') && $currentHolon->canDelete() && in_array((int)$currentHolon->get('IDtypeholon'), array(1, 2, 3), true);
 $canViewHolonHistory = $currentHolon->canViewDetail();
 $activeOrganizationMembership = $organization->getMembership((int)commonGetCurrentUserId(), true);
@@ -1264,7 +1269,7 @@ $deleteParentIsRoot = $parentHolonForDelete ? ((int)$parentHolonForDelete->get('
                     >&#8942;</button>
                     <div id="holon-actions-menu" class="generic-menu-panel generic-menu-panel--wide generic-menu-panel--anchored" data-holon-menu-panel="1" role="menu" hidden>
                         <button type="button" class="generic-menu-item" role="menuitem" data-common-panel-fullscreen><?= omoApiEscape(t('leftbar.detail.fullscreen')) ?></button>
-                        <?php if ($canManageOrganizationModel || $canCreateChildHolon || $canEditHolon || $canMoveHolon): ?>
+                        <?php if ($canManageOrganizationModel || $canCreateChildHolon || $canEditHolon || $canMoveHolon || $canCreateCrossLink): ?>
                             <div class="generic-menu-separator" role="separator"></div>
                         <?php endif; ?>
                         <?php if ($canManageOrganizationModel): ?>
@@ -1302,6 +1307,9 @@ $deleteParentIsRoot = $parentHolonForDelete ? ((int)$parentHolonForDelete->get('
                                 data-hid="<?= (int)$currentHolon->getId() ?>"
                             ><?= omoApiEscape(t('leftbar.actions.move')) ?></button>
                         <?php endif; ?>
+                        <?php if ($canCreateCrossLink): ?>
+                            <button type="button" class="generic-menu-item" role="menuitem" data-create-cross-link="<?= (int)$currentHolon->getId() ?>"><?= omoApiEscape(t('leftbar.actions.cross_link')) ?></button>
+                        <?php endif; ?>
                         <?php if ($canDeleteHolon): ?>
                             <div class="generic-menu-separator" role="separator"></div>
                             <?php if ($currentHolon->canManageArchive()): ?>
@@ -1336,6 +1344,11 @@ $deleteParentIsRoot = $parentHolonForDelete ? ((int)$parentHolonForDelete->get('
                 <button type="button" class="generic-action-button generic-action-button--icon-only generic-action-button--close" data-common-panel-fullscreen data-common-panel-fullscreen-icon data-common-panel-fullscreen-close title="<?= omoApiEscape(t('leftbar.detail.exit_fullscreen')) ?>" aria-label="<?= omoApiEscape(t('leftbar.detail.exit_fullscreen')) ?>"></button>
         </div>
     </div>
+    <?php if ($crossLinkSource && $crossLinkSource->canViewDetail() && $crossLinkSource->isDescendantOf($navigationRoot)): ?>
+        <button type="button" class="child-nav-item" data-cid="<?= (int)$crossLinkSource->getId() ?>">
+            <span class="child-nav-label"><?= omoApiEscape(t('leftbar.represents', ['name' => $crossLinkSource->getFullDisplayName()])) ?></span>
+        </button>
+    <?php endif; ?>
     <?php if (count($memberCards) > 0 || $canAddMembers): ?>
         <div class="circle-members">
             <div class="circle-members__label generic-card-title generic-card-title--eyebrow"><?= omoApiEscape(t('leftbar.members.section_title')) ?></div>

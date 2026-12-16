@@ -106,6 +106,47 @@
 			);
 		}
 
+		/** Combine values in inheritance order, keeping structured fields valid JSON. */
+		public static function combineValues(int $formatId, array $values): string
+		{
+			$values = array_values(array_filter($values, static fn($value) => !self::isEmptyValue($formatId, $value)));
+			if (!$values) return '';
+			if (count($values) === 1 && $formatId !== self::FORMAT_LIST) return (string)$values[0];
+
+			if ($formatId === self::FORMAT_TEXT_HTML) {
+				$parts = array_map([self::class, 'getTextHtmlParts'], $values);
+				$merged = [
+					'text' => trim(implode("\n", array_column($parts, 'text'))),
+					'detail' => trim(implode("\n", array_column($parts, 'detail'))),
+				];
+			} elseif (self::isListFormat($formatId)) {
+				$items = [];
+				$before = [];
+				$after = [];
+				foreach ($values as $value) {
+					if ($formatId === self::FORMAT_HTML_LIST) {
+						$parts = self::getHtmlListParts($value);
+						$before[] = $parts['before'];
+						$after[] = $parts['after'];
+						$list = $parts['items'];
+					} else {
+						$list = Property::listConversionParts($value, $formatId)['items'];
+					}
+					foreach ($list as $item) {
+						$key = is_array($item) ? json_encode($item) : trim((string)$item);
+						if ($key !== '') $items[$key] ??= $item;
+					}
+				}
+				if (!$items && $formatId === self::FORMAT_LIST) return '';
+				$merged = $formatId === self::FORMAT_HTML_LIST
+					? ['before' => trim(implode("\n", $before)), 'items' => array_values($items), 'after' => trim(implode("\n", $after))]
+					: array_values($items);
+			} else {
+				return implode("\n", $values);
+			}
+			return json_encode($merged, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		}
+
 		public static function remapListReferenceIds($value, $formatId, array $referenceIdMap)
 		{
 			$value = trim((string)$value);

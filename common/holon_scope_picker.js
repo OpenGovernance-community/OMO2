@@ -159,6 +159,7 @@
             ID: String(node && node.ID || ''),
             name: String(node && node.name || ''),
             type: String(node && node.type || ''),
+            isCrossLink: Boolean(node && node.isCrossLink),
             mycolor: String(node && node.mycolor || ''),
             unassignedColor: String(node && node.unassignedColor || ''),
             userIds: Array.isArray(node && node.userIds) ? node.userIds.slice() : [],
@@ -461,6 +462,9 @@
                     context.fill();
                 } else {
                     context.fill();
+                }
+                if (node.isCrossLink && window.omoDrawStructureHatch) {
+                    window.omoDrawStructureHatch(context, node, opacity);
                 }
                 if (isActive || isHovered) {
                     context.beginPath();

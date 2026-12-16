@@ -6,6 +6,8 @@ namespace dbObject {
     class DbObject {
         public static array $holons = [], $grants = [], $memo = [];
         protected array $fields = [];
+        protected static function uiMessageSourceLang(): array { return []; }
+        protected static function uiMessage(string $key, array $variables = []): string { return static::uiMessageSourceLang()[$key]['text'] ?? $key; }
         public static function isReadOnlyMemoizationEnabled(): bool { return false; }
         protected static function memoizeRead(array $key, callable $load) { $key = serialize($key); return self::$memo[$key] ??= $load(); }
         public static function fetchValue($sql, $params = []) {

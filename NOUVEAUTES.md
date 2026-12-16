@@ -4,6 +4,10 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-12-16
+
+- Structure. Le menu « Créer un lien transverse » permet de représenter un cercle ou un rôle dans un autre cercle. Le rôle créé reprend les propriétés de la source et conserve ses propres compléments, affectations et droits. Les hachures gardent la même épaisseur et le même espacement sur la grande carte, la mini-carte et le sélecteur, y compris sur les écrans haute résolution.
+
 ## 2026-12-10
 
 - Tensions. Une organisation créée à partir d’un modèle récupère son catalogue de types de tensions personnalisé, avec les champs et les types désactivés. Ce catalogue peut aussi servir de réglage initial lorsqu’une structure est mise en place depuis un modèle.

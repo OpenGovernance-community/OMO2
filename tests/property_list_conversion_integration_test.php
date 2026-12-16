@@ -163,7 +163,7 @@ try {
         $values[1]->set('value', $encode([$otherIds[0], '2147483647']));
         conversionSave($values[1]);
         $result = Property::convertListDefinitions($owner, $definitions);
-        conversionCheck(empty($result['status']) && str_contains($result['message'], '#2147483647 n existe plus'), 'Missing authority must have a specific error');
+        conversionCheck(empty($result['status']) && str_contains($result['message'], '#2147483647 n’existe plus'), 'Missing authority must have a specific error');
         conversionCheck(str_contains($result['message'], 'espace #' . $other->getId()), 'Missing authority error must identify the affected space: ' . $result['message']);
         conversionCheck((new Authority())->load($ids[0], true), 'Missing reference must roll back earlier conversions');
 

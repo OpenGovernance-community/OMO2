@@ -1418,7 +1418,7 @@ window.omoConfig = <?=
 require_once dirname(__DIR__) . '/common/assistant/ui.php';
 commonAssistantRender((int)$organizationContext['id'], (string)$organizationContext['name']);
 ?>
-<script src="assets/js/structure-mini-map.js?v=20261028-background-root-navigation"></script>
+<script src="<?= commonAssetUrl('/omo/assets/js/structure-mini-map.js') ?>"></script>
 
 <script>
 $(document).ready(function () {

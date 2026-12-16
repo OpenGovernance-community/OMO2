@@ -1908,58 +1908,6 @@ $(document)
       ctx.stroke();
     }
 
-    const hatchPatternCache = {};
-
-    function getHatchPattern(ctx, nodeType) {
-      const key = String(nodeType || "");
-      if (hatchPatternCache[key]) {
-        return hatchPatternCache[key];
-      }
-
-      const patternCanvas = document.createElement("canvas");
-      patternCanvas.width = 24;
-      patternCanvas.height = 24;
-
-      const patternContext = patternCanvas.getContext("2d");
-      patternContext.clearRect(0, 0, 24, 24);
-      patternContext.strokeStyle = (nodeType == "3")
-        ? "rgba(255,255,255,0.42)"
-        : "rgba(255,255,255,0.34)";
-      patternContext.lineWidth = 6;
-      patternContext.beginPath();
-      patternContext.moveTo(-6, 18);
-      patternContext.lineTo(18, -6);
-      patternContext.moveTo(6, 30);
-      patternContext.lineTo(30, 6);
-      patternContext.stroke();
-
-      hatchPatternCache[key] = ctx.createPattern(patternCanvas, "repeat");
-      return hatchPatternCache[key];
-    }
-
-    function shouldHatchNode(node) {
-      return Boolean(node && node.isVisibleTemplateInstance) && (node.type == "1" || node.type == "2" || node.type == "3");
-    }
-
-    function drawNodeHatch(ctx, node, nodeX, nodeY, nodeR) {
-      if (!shouldHatchNode(node)) {
-        return;
-      }
-
-      const hatchPattern = getHatchPattern(ctx, node.type);
-      if (!hatchPattern) {
-        return;
-      }
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(nodeX, nodeY, nodeR, 0, 2 * Math.PI, true);
-      ctx.globalAlpha = getNodeVisualOpacity(node);
-      ctx.fillStyle = hatchPattern;
-      ctx.fill();
-      ctx.restore();
-    }
-
     function nodeMatchesHighlightedMember(node) {
       if (!node || !highlightedMemberUserId) {
         return false;
@@ -2397,7 +2345,9 @@ $(document)
             chosenContext.fill();
           }
 
-          drawNodeHatch(chosenContext, node, nodeX, nodeY, nodeR);
+          if (node.isCrossLink || (node.isVisibleTemplateInstance && [1, 2, 3].includes(Number(node.type)))) {
+            window.omoDrawStructureHatch(chosenContext, node, nodeOpacity);
+          }
 
           if (currentnode && node.ID === currentnode.ID) {
             chosenContext.lineWidth = 6;

@@ -18,7 +18,7 @@ class HolonPermission extends DbObject
         ];
     }
 
-    const PERMISSION_CACHE_VERSION = 29;
+    const PERMISSION_CACHE_VERSION = 30;
     const MEMBER_TYPE_MEMBER = 'member';
     const MEMBER_TYPE_ADMIN = 'admin';
     const MEMBER_TYPE_COLLECTIVE = 'collective';
@@ -445,7 +445,7 @@ class HolonPermission extends DbObject
             }
 
             $rootRow = self::fetchRow(
-                'SELECT `id`, `name`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
+                'SELECT `id`, `name`, `visible`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
                  FROM `holon`
                  WHERE `id` = :root_holon_id
                    AND `active` = 1
@@ -474,6 +474,7 @@ class HolonPermission extends DbObject
                     $indexedRows[$holonId] = [
                         'id' => $holonId,
                         'name' => (string)($row['name'] ?? ''),
+                        'visible' => !empty($row['visible']),
                         'templatename' => (string)($row['templatename'] ?? ''),
                         'adminparent' => !empty($row['adminparent']),
                         'IDtypeholon' => (int)($row['IDtypeholon'] ?? 0),
@@ -498,7 +499,7 @@ class HolonPermission extends DbObject
                 }
 
                 $rows = self::fetchAll(
-                    'SELECT `id`, `name`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
+                    'SELECT `id`, `name`, `visible`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
                      FROM `holon`
                      WHERE `active` = 1
                        AND `IDholon_parent` IN (' . $parentPlaceholders . ')',
@@ -511,7 +512,7 @@ class HolonPermission extends DbObject
             }
 
             $organizationRows = self::fetchAll(
-                'SELECT `id`, `name`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
+                'SELECT `id`, `name`, `visible`, `templatename`, `adminparent`, `IDtypeholon`, `IDholon_parent`, `IDholon_template`, `IDorganization`, `IDholon_org`, `active`
                  FROM `holon`
                  WHERE `active` = 1
                    AND (`id` = :root_holon_id_self OR `IDholon_org` = :root_holon_id_org)',
@@ -531,6 +532,7 @@ class HolonPermission extends DbObject
                     $indexedRows[$holonId] = [
                         'id' => $holonId,
                         'name' => (string)($row['name'] ?? ''),
+                        'visible' => !empty($row['visible']),
                         'templatename' => (string)($row['templatename'] ?? ''),
                         'adminparent' => !empty($row['adminparent']),
                         'IDtypeholon' => (int)($row['IDtypeholon'] ?? 0),
@@ -543,6 +545,13 @@ class HolonPermission extends DbObject
                 }
             }
 
+            // Only model definitions can supply inherited grants, including parent administration.
+            foreach ($indexedRows as $id => $row) {
+                $template = $indexedRows[$row['IDholon_template']] ?? null;
+                if (!empty($template['visible']) && trim($template['templatename']) === '') {
+                    $indexedRows[$id]['IDholon_template'] = 0;
+                }
+            }
             return $indexedRows;
         });
     }

@@ -518,8 +518,8 @@
 			return HolonPermission::userHasPermissionForHolonContext($userId, $this->resolveOrganizationId(), $key, (int)$this->getId(), true);
 		}
 
-		// Charge template lie
-		public function getTemplateHolon()
+		// Properties can come from a model or from a represented role or circle.
+		public function getPropertySourceHolon(): ?self
 		{
 			$templateId = (int)$this->get('IDholon_template');
 			if ($templateId <= 0) {
@@ -528,6 +528,42 @@
 
 			$template = new self();
 			return $template->load($templateId) ? $template : null;
+		}
+
+		/** Also recognises archived links, whose source may be archived itself. */
+		public static function isCrossLinkRow(array $role, array $source): bool
+		{
+			return (int)($role['IDtypeholon'] ?? 0) === 1
+				&& !empty($role['visible']) && trim((string)($role['templatename'] ?? '')) === ''
+				&& in_array((int)($source['IDtypeholon'] ?? 0), [1, 2], true)
+				&& !empty($source['visible']) && trim((string)($source['templatename'] ?? '')) === '';
+		}
+
+		public function getCrossLinkSource(): ?self
+		{
+			if ((int)$this->get('IDtypeholon') !== 1) return null;
+			$source = $this->getPropertySourceHolon();
+			return $source && self::isCrossLinkRow($this->_fields, $source->_fields) ? $source : null;
+		}
+
+		public function isCrossLink(): bool
+		{
+			return $this->getCrossLinkSource() !== null;
+		}
+
+		public function canCreateCrossLink(int $userId = 0): bool
+		{
+			return in_array((int)$this->get('IDtypeholon'), [1, 2], true)
+				&& $this->get('active') && !$this->get('archived_at')
+				&& !$this->isTemplateNode() && !$this->isCrossLink()
+				&& $this->isAllowed('CAN_EDIT_HOLON', false, $userId);
+		}
+
+		// A representation inherits properties only. Model privileges and constraints stop here.
+		public function getTemplateHolon()
+		{
+			$source = $this->getPropertySourceHolon();
+			return $source && !self::isCrossLinkRow($this->_fields, $source->_fields) ? $source : null;
 		}
 
 		protected function getTemplateLineageHolons()
@@ -848,9 +884,19 @@
 			return false;
 		}
 
+		private static function effectivePropertyValue(int $formatId, $ancestor, $value, bool $isCrossLink): string
+		{
+			if ($isCrossLink && $ancestor !== null) {
+				return PropertyFormat::combineValues($formatId, [$ancestor, $value]);
+			}
+			if (trim((string)$value) !== '') return (string)$value;
+			return trim((string)$ancestor) !== '' ? (string)$ancestor : '';
+		}
+
 		public function getRepresentationData(array $options = array()) {
 			$keyPrefix = isset($options['propertyKeyPrefix']) ? (string)$options['propertyKeyPrefix'] : 'd';
 			$includeAncestors = !isset($options['includePropertyAncestors']) || $options['includePropertyAncestors'];
+			$isCrossLink = $this->isCrossLink();
 			$data = array();
 
 			foreach ($this->getPropertiesValue() as $property) {
@@ -880,13 +926,7 @@
 					$item['ancestor'] = $ancestor !== null ? (string)$ancestor : '';
 				}
 
-				if ($value !== null && trim((string)$value) !== '') {
-					$item['effectiveValue'] = (string)$value;
-				} elseif ($ancestor !== null && trim((string)$ancestor) !== '') {
-					$item['effectiveValue'] = (string)$ancestor;
-				} else {
-					$item['effectiveValue'] = '';
-				}
+				$item['effectiveValue'] = self::effectivePropertyValue($item['formatId'], $ancestor, $value, $isCrossLink);
 
 				$data[$keyPrefix . $property->get('IDproperty')] = $item;
 			}
@@ -949,6 +989,7 @@
 				$node['visibleTemplateAncestorId'] = (string)$visibleTemplateAncestorId;
 				$node['isVisibleTemplateInstance'] = true;
 			}
+			if ($this->isCrossLink()) $node['isCrossLink'] = true;
 
 			if (!empty($options['includeDbId'])) {
 				$node[$dbIdField] = (string)$this->getId();
@@ -1182,6 +1223,14 @@
 				return array();
 			}
 
+			// Cross-links inherit property values only, never the source's membership or styling.
+			foreach ($rowsById as $id => $row) {
+				$source = $rowsById[(int)($row['IDholon_template'] ?? 0)] ?? null;
+				if ($source && self::isCrossLinkRow($row, $source)) {
+					$rowsById[$id]['isCrossLink'] = true;
+					$rowsById[$id]['IDholon_template'] = null;
+				}
+			}
 			$effectiveStringCache = array();
 			$resolveEffectiveString = function ($holonId, $field) use (&$resolveEffectiveString, &$effectiveStringCache, $rowsById) {
 				$cacheKey = (int)$holonId . ':' . (string)$field;
@@ -1383,6 +1432,7 @@
 					$node['visibleTemplateAncestorId'] = (string)$visibleTemplateAncestorId;
 					$node['isVisibleTemplateInstance'] = true;
 				}
+				if (!empty($row['isCrossLink'])) $node['isCrossLink'] = true;
 
 				if (!empty($options['includeMemberUserIds']) && !empty($memberUserIdsByHolonId[$holonId])) {
 					$node['userIds'] = array_values(array_map('intval', $memberUserIdsByHolonId[$holonId]));
@@ -1422,9 +1472,9 @@
 						'mandatory' => (bool)($propertyRow['mandatory'] ?? false),
 						'locked' => (bool)($propertyRow['locked'] ?? false),
 						'ancestor' => $ancestor !== null ? (string)$ancestor : '',
-						'effectiveValue' => $value !== null && trim((string)$value) !== ''
-							? (string)$value
-							: ($ancestor !== null && trim((string)$ancestor) !== '' ? (string)$ancestor : ''),
+						'effectiveValue' => self::effectivePropertyValue(
+							(int)($propertyRow['IDpropertyformat'] ?? 0), $ancestor, $value, !empty($row['isCrossLink'])
+						),
 					);
 				}
 				if (count($data) > 0) {
@@ -1618,13 +1668,8 @@
 
 		public function getTemplateLabel($fallbackToType = true)
 		{
-			$templateId = (int)$this->get('IDholon_template');
-			if ($templateId > 0) {
-				$template = new self();
-				if ($template->load($templateId)) {
-					return $template->getDisplayName();
-				}
-			}
+			$template = $this->getTemplateHolon();
+			if ($template) return $template->getDisplayName();
 
 			return $fallbackToType ? $this->getTypeLabel() : '';
 		}
@@ -1640,17 +1685,7 @@
 				return '';
 			}
 
-			$templateId = (int)$this->get('IDholon_template');
-			if ($templateId <= 0) {
-				return '';
-			}
-
-			$template = new self();
-			if (!$template->load($templateId)) {
-				return '';
-			}
-
-			return $template->getEffectiveColor($guard + 1);
+			return $this->getTemplateHolon()?->getEffectiveColor($guard + 1) ?? '';
 		}
 
 		public function getEffectiveUnassignedColor($guard = 0)
@@ -1664,17 +1699,7 @@
 				return '';
 			}
 
-			$templateId = (int)$this->get('IDholon_template');
-			if ($templateId <= 0) {
-				return '';
-			}
-
-			$template = new self();
-			if (!$template->load($templateId)) {
-				return '';
-			}
-
-			return $template->getEffectiveUnassignedColor($guard + 1);
+			return $this->getTemplateHolon()?->getEffectiveUnassignedColor($guard + 1) ?? '';
 		}
 
 		public function getVisibleTemplateAncestorId($guard = 0)
@@ -1683,15 +1708,8 @@
 				return 0;
 			}
 
-			$templateId = (int)$this->get('IDholon_template');
-			if ($templateId <= 0) {
-				return 0;
-			}
-
-			$template = new self();
-			if (!$template->load($templateId)) {
-				return 0;
-			}
+			$template = $this->getTemplateHolon();
+			if (!$template) return 0;
 
 			if ((bool)$template->get('visible') && trim((string)$template->get('templatename')) !== '') {
 				return (int)$template->getId();
@@ -1745,7 +1763,8 @@
 			$entries = array();
 			$templatePositionsByPropertyId = array();
 			$templateLastPosition = 0;
-			$template = $this->getTemplateHolon();
+			$template = $this->getPropertySourceHolon();
+			$isCrossLink = $this->isCrossLink();
 			if ($template instanceof self) {
 				foreach ($template->getTemplatePropertyDefinitions() as $templateDefinition) {
 					$propertyId = (int)($templateDefinition['id'] ?? 0);
@@ -1771,13 +1790,7 @@
 
 				$value = $this->shouldHideLocalPropertyValue($property) ? null : $property->get('value');
 				$ancestor = $property->get('value_parents');
-				$effectiveValue = null;
-
-				if ($value !== null && trim((string)$value) !== '') {
-					$effectiveValue = (string)$value;
-				} elseif ($ancestor !== null && trim((string)$ancestor) !== '') {
-					$effectiveValue = (string)$ancestor;
-				}
+				$effectiveValue = self::effectivePropertyValue((int)$property->get('IDpropertyformat'), $ancestor, $value, $isCrossLink);
 				if ((string)$property->get('listitemtype') === \dbObject\Property::LIST_ITEM_AUTHORITY && \dbObject\PropertyFormat::isListFormat((int)$property->get('IDpropertyformat'))) {
 					$formatId = (int)$property->get('IDpropertyformat');
 					$value = $this->remapTemplateAuthorityListValue($value, $formatId, $templateAuthorityIdMap);
@@ -3019,6 +3032,14 @@
 				$template = $this;
 			}
 
+			if (!$template && $this->isCrossLink()) {
+				return $this->getEffectiveTemplateAdminBounds() + [
+					'templateId' => 0,
+					'minOverridden' => (bool)$this->get('adminminoverride'),
+					'maxOverridden' => (bool)$this->get('adminmaxoverride'),
+				];
+			}
+
 			if (!$template) {
 				return array(
 					'min' => 0,
@@ -4078,46 +4099,6 @@
 			return $definition;
 		}
 
-		protected function parseTemplateListValue($rawValue)
-		{
-			$rawValue = trim((string)$rawValue);
-			if ($rawValue === '') {
-				return array();
-			}
-
-			$decoded = json_decode($rawValue, true);
-			if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-				return array_values($decoded);
-			}
-
-			$items = preg_split('/\r\n|\r|\n|\|/', $rawValue);
-			return array_values(array_filter(array_map('trim', $items), function ($item) {
-				return $item !== '';
-			}));
-		}
-
-		protected function mergeTemplateListValues($ancestorValue, $currentValue)
-		{
-			$merged = array();
-			$seen = array();
-
-			foreach (array_merge($this->parseTemplateListValue($ancestorValue), $this->parseTemplateListValue($currentValue)) as $item) {
-				$key = is_array($item)
-					? json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-					: trim((string)$item);
-				if ($key === '' || isset($seen[$key])) {
-					continue;
-				}
-
-				$seen[$key] = true;
-				$merged[] = $item;
-			}
-
-			return count($merged) > 0
-				? json_encode(array_values($merged), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-				: '';
-		}
-
 		// Resout valeur visible
 		protected function getTemplateDefinitionVisibleValue(array $definition)
 		{
@@ -4131,7 +4112,7 @@
 			}
 
 			if ($isList) {
-				return $this->mergeTemplateListValues($inheritedValue, $localValue);
+				return PropertyFormat::combineValues((int)$definition['formatId'], [$inheritedValue, $localValue]);
 			}
 
 			$localValue = trim($localValue);
@@ -4318,6 +4299,17 @@
 			$templatePropertyIds = array();
 			$templateAuthorityIdMap = $this->getTemplateAuthorityInstanceIdMap();
 
+			if ($this->isCrossLink()) {
+				// Local additions can outlive a source property or a change of model.
+				// A shared definition must never become editable through the link.
+				$shared = self::fetchAll('SELECT hp.IDproperty FROM holonproperty hp
+					WHERE hp.IDholon = :role AND EXISTS (SELECT 1 FROM holonproperty other
+						WHERE other.IDproperty = hp.IDproperty AND other.IDholon <> hp.IDholon)',
+					['role' => (int)$this->getId()]);
+				if ($shared === false) throw new \RuntimeException('Unable to check cross-link properties');
+				$templatePropertyIds = array_fill_keys(array_column($shared, 'IDproperty'), true);
+			}
+
 			$templateId = (int)$this->get('IDholon_template');
 			if ($templateId > 0) {
 				$template = new self();
@@ -4415,7 +4407,7 @@
 		{
 			$organizationRootId = (int)$organizationRootId;
 			$templatePropertyIds = array();
-			$template = $this->getTemplateHolon();
+			$template = $this->getPropertySourceHolon();
 			if ($template instanceof self) {
 				foreach ($template->getHolonCreationPropertyDefinitions() as $templateDefinition) {
 					$templatePropertyId = (int)($templateDefinition['id'] ?? 0);
@@ -4551,7 +4543,8 @@
 						continue;
 					}
 					if ($holonProperty->getId() > 0) {
-						$holonProperty->set('active', false);
+						// An inactive definition masks its ancestors. Clearing a local addition must reveal them.
+						$holonProperty->set('active', $this->isCrossLink());
 						$holonProperty->set('value', null);
 						$holonProperty->save();
 					}
@@ -4980,6 +4973,23 @@
 			return $nodes;
 		}
 
+		/** A link removed with its source does not block the operation. */
+		public static function externalCrossLinkCircle(array $rows, array $nodes, bool $includeArchived): ?string
+		{
+			$byId = array_column($rows, null, 'id');
+			$branch = [];
+			foreach ($nodes as $node) $branch[(int)$node->getId()] = true;
+			foreach ($rows as $row) {
+				$sourceId = (int)$row['IDholon_template'];
+				if (!isset($branch[$sourceId]) || isset($branch[(int)$row['id']])) continue;
+				if (empty($row['active']) && (!$includeArchived || empty($row['archived_at']))) continue;
+				if (self::isCrossLinkRow($row, $byId[$sourceId] ?? [])) {
+					return (string)($byId[(int)$row['IDholon_parent']]['name'] ?? $row['name']);
+				}
+			}
+			return null;
+		}
+
 		/** Archive the branch after applying the explicitly selected authority disposition. */
 		public function changeArchiveState(int $organizationId, bool $restore = false, string $authorityChoice = ''): array
 		{
@@ -5019,6 +5029,8 @@
 				}
 				$ids = array_fill_keys(array_map(static fn(self $node): int => (int)$node->getId(), $nodes), true);
 				if (!$restore) {
+					$blockingCircle = self::externalCrossLinkCircle($rows, $nodes, false);
+					if ($blockingCircle !== null) throw new \DomainException('cross_link_in_use');
 					foreach ($rows as $row) {
 						if (!empty($row['active']) && !isset($ids[(int)$row['id']]) && isset($ids[(int)($row['IDholon_template'] ?? 0)])) {
 							throw new \DomainException('template_in_use');
@@ -5070,6 +5082,7 @@
 				self::$preload = [];
 				if ((int)$this->getId() > 0) $this->load((int)$this->getId(), true);
 				if (!($exception instanceof \DomainException)) error_log('Holon archive failed: ' . $exception->getMessage());
+				if (isset($blockingCircle)) return ['status' => false, 'reason' => 'cross_link_in_use', 'circle' => $blockingCircle];
 				return ['status' => false, 'reason' => $exception instanceof \DomainException ? $exception->getMessage() : 'failed'];
 			}
 		}
