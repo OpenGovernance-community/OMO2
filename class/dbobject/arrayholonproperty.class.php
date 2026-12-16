@@ -4,6 +4,9 @@
 	class ArrayHolonProperty extends ArrayDbObject
 	{
 		protected const GROUP_CONCAT_MAX_LEN = 16777215;
+		// Same distinction as Holon::isCrossLinkRow, with r the role and s its source.
+		private const CROSS_LINK_CONDITION = "r.IDtypeholon = 1 AND r.visible = 1 AND TRIM(COALESCE(r.templatename, '')) = ''
+			AND s.IDtypeholon IN (1, 2) AND s.visible = 1 AND TRIM(COALESCE(s.templatename, '')) = ''";
 		private static ?\WeakMap $configuredConnections = null;
 		
 		public static function objectName() {
@@ -86,6 +89,11 @@
 						) AS definition_rank
 					FROM ParentTree pt
 					INNER JOIN holonproperty hp ON hp.IDholon = pt.IDholon
+					-- A cleared addition on a representation cannot disable the source field.
+					WHERE hp.active = 1 OR pt.depth > 0 OR NOT EXISTS (
+						SELECT 1 FROM holon r JOIN holon s ON s.id = r.IDholon_template
+						WHERE r.id = pt.IDholon AND " . self::CROSS_LINK_CONDITION . "
+					)
 				),
 				PropertyLocks AS (
 					SELECT
@@ -182,7 +190,7 @@
 					JOIN holon s ON s.id = r.IDholon_template
 					JOIN authority a ON a.IDholon = s.id AND a.IDauthority_template IS NOT NULL
 					WHERE r.id IN (" . implode(', ', $placeholders) . ")
-						AND r.IDtypeholon = 1 AND s.visible = 1 AND TRIM(COALESCE(s.templatename, '')) = ''",
+						AND " . self::CROSS_LINK_CONDITION,
 					$params
 				);
 				foreach ($instances ?: [] as $instance) {

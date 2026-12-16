@@ -54,6 +54,9 @@ try {
     $purpose = $property('Purpose', 1);
     $tasks = $property('Accountabilities', 2, 'text');
     $domains = $property('Domains', 2, 'authority');
+    $add($roleModel, $property('Role only', 1), 'Role default');
+    $circleOnly = $property('Circle only', 1);
+    $add($model, $circleOnly, 'Circle default');
     $sourcePurpose = $add($source, $purpose, 'Source purpose');
     $add($model, $tasks, '["Model task"]');
     $sourceTasks = $add($source, $tasks, '["Source task | details"]');
@@ -116,9 +119,20 @@ try {
         mcpCheck(!empty($representation->changeArchiveState($oid, true)['status']), 'Restore representation in original destination');
         mcpCheck(!empty($org->deleteHolonDefinition($additionalId, $uid, false, 'reassign')['status']), 'Remove representation');
     }
+    // A cleared local field on an existing representation must not hide the circle's definition.
+    $cleared = $add($link, $circleOnly, 'Old addition');
+    $cleared->set('active', false);
+    $cleared->save();
+    $panel = array_column($link->getPropertyEntries(), null, 'name');
+    mcpCheck(($panel['Circle only']['effectiveValue'] ?? '') === 'Circle default' && !isset($panel['Role only']),
+        'The left panel keeps the circle model, even with an inactive local field');
+    mcpCheck($panel['Circle only']['value'] === '' && $panel['Purpose']['ancestor'] === 'Source purpose',
+        'Source properties are inherited, never local copies');
     $data = $org->getHolonCreationEditorData($tid, $id);
     mcpCheck($data['isCrossLink'] && array_column($data['templateCatalog'], 'id') === [$sid], 'Only the represented holon in editor');
     $fields = array_column($data['holon']['properties'], null, 'name');
+    mcpCheck($fields['Circle only']['inheritedValue'] === 'Circle default' && !$fields['Circle only']['canEditDefinition']
+        && !isset($fields['Role only']), 'Only the circle definition is inherited in the role editor');
     mcpCheck($fields['Purpose']['inheritedValue'] === 'Source purpose' && !$fields['Purpose']['canDelete'], 'Read-only purpose');
     mcpCheck(json_decode($fields['Accountabilities']['inheritedValue'], true) === ['Model task', 'Source task | details'], 'Combined model and source list');
     mcpCheck(json_decode($fields['Domains']['inheritedValue'], true) === $expectedDomainIds, 'Reference source domains, including model instances');
@@ -175,10 +189,32 @@ try {
     mcpCheck(count($localAuthorities) === 1 && (int)$localAuthorities[0]->get('IDauthority_parent') === (int)$targetDomain->getId(),
         'Explicit delegation belongs to the receiving circle');
 
+    // Reproduce the left panel with separate circle and role fields bearing the same title.
+    $alias = $property('Role purpose', 1);
+    $alias->set('name', 'Purpose');
+    $alias->save();
+    $localPurpose = $add($link, $alias, '...');
+    $_GET = $_REQUEST = ['oid' => $oid, 'cid' => $id];
+    $_SERVER['REQUEST_URI'] = '/omo/api/getOrg.php?' . http_build_query($_GET);
+    $html = (static function (): string {
+        ob_start();
+        require dirname(__DIR__) . '/omo/api/getOrg.php';
+        return (string)ob_get_clean();
+    })();
+    mcpCheck(substr_count($html, '>Purpose</span>') === 1 && str_contains($html, '>Source purpose</div>')
+        && !str_contains($html, '>...</div>'), 'One purpose heading, with the circle text instead of a duplicate placeholder');
+    $localPurpose->set('value', 'Local context');
+    $localPurpose->save();
+    $purposes = array_column(omoBuildSections($link, true), 'entries', 'title')['Purpose'];
+    mcpCheck(array_column($purposes, 'effectiveValue') === ['Source purpose', 'Local context'],
+        'A real complement remains visible under the same heading');
+
     $roleLink = $org->createCrossLink($rid, $tid, $uid);
     mcpCheck(!empty($roleLink['status']), 'Represent a role');
     $other = new Holon();
     $other->load($roleLink['targetId']);
+    $rolePanel = array_column($other->getPropertyEntries(), 'effectiveValue', 'name');
+    mcpCheck(($rolePanel['Role only'] ?? '') === 'Role default' && !isset($rolePanel['Circle only']), 'A role source keeps its own model');
     mcpCheck(!empty($other->toRepresentationArray()['isCrossLink']) && empty($role->toRepresentationArray()['isCrossLink']), 'Map marks role representations too');
     mcpCheck(!$other->isParentAdminRole() && !$other->getEffectiveTemplateBooleanField('link'), 'No parent administration or automatic membership');
     mcpFixture(UserHolon::class, ['IDuser' => $member->getId(), 'IDholon' => $other->getId(), 'active' => 1, 'is_membership' => 1]);

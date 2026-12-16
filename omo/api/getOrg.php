@@ -991,27 +991,41 @@ function omoRenderSectionUpdateMeta(array $entry, $organizationId = 0)
     return '<span>' . omoApiEscape($metaText) . '</span>';
 }
 
-function omoBuildSections(Holon $holon)
+function omoBuildSections(Holon $holon, bool $isCrossLink)
 {
-    $entries = $holon->getPropertyEntries();
     $sections = array();
 
-    foreach ($entries as $entry) {
+    foreach ($holon->getPropertyEntries() as $entry) {
         $effective = $entry['effectiveValue'] ?? '';
         $formatId = (int)($entry['formatId'] ?? 0);
         if (PropertyFormat::isEmptyValue($formatId, $effective)) {
             continue;
         }
 
-        $sections[] = array(
-            'title' => trim((string)($entry['name'] ?: $entry['shortname'] ?: t('leftbar.detail.property_fallback', [
-                'propertyId' => (int)$entry['id'],
-            ]))),
-            'entry' => $entry,
-        );
+        $title = trim((string)($entry['name'] ?: $entry['shortname'] ?: t('leftbar.detail.property_fallback', [
+            'propertyId' => (int)$entry['id'],
+        ])));
+        // Circle and role definitions can use distinct property IDs for the same heading.
+        // Group only the display, keeping the original values, formats and edit targets separate.
+        $key = $isCrossLink ? mb_strtolower(str_replace('’', "'", $title), 'UTF-8') : $entry['id'];
+        $sections[$key] ??= ['title' => $title, 'entries' => []];
+        $sections[$key]['entries'][] = $entry;
     }
 
-    return $sections;
+    foreach ($sections as $sectionKey => $section) {
+        if (count($section['entries']) < 2) continue;
+        $values = [];
+        foreach ($section['entries'] as $entry) {
+            $text = trim($entry['effectiveValue']);
+            if ($entry['formatId'] === PropertyFormat::FORMAT_TEXT && in_array($text, ['...', '…'], true)) continue;
+            $itemType = PropertyFormat::isListFormat($entry['formatId']) ? $entry['listItemType'] : '';
+            $key = $entry['formatId'] . ':' . $itemType . ':' . $text;
+            $values[$key] ??= $entry;
+        }
+        $sections[$sectionKey]['entries'] = $values ? array_values($values) : [$section['entries'][0]];
+    }
+
+    return array_values($sections);
 }
 
 function omoBuildChildNavigation(Holon $holon)
@@ -1145,9 +1159,9 @@ if ($cid > 0) {
 $breadcrumb = array_values(array_filter($currentHolon->getPathHolons(), function ($holon) use ($navigationRoot) {
     return $holon instanceof Holon && $holon->isDescendantOf($navigationRoot->getId(), true);
 }));
-$sections = omoBuildSections($currentHolon);
-$childNavigation = omoBuildChildNavigation($currentHolon);
 $crossLinkSource = $currentHolon->getCrossLinkSource();
+$sections = omoBuildSections($currentHolon, $crossLinkSource !== null);
+$childNavigation = omoBuildChildNavigation($currentHolon);
 $holonTypeLabel = $crossLinkSource ? t('leftbar.cross_link') : omoGetHolonHeaderLabel($currentHolon);
 $holonIconUrl = trim((string)$currentHolon->getEffectiveIcon());
 if ($holonIconUrl === 'newimage') {
@@ -1468,9 +1482,13 @@ $deleteParentIsRoot = $parentHolonForDelete ? ((int)$parentHolonForDelete->get('
                 <button type="button" class="generic-action-button generic-action-button--icon-only generic-action-button--close" data-common-panel-fullscreen data-common-panel-fullscreen-icon data-common-panel-fullscreen-close title="<?= omoApiEscape(t('leftbar.detail.exit_fullscreen')) ?>" aria-label="<?= omoApiEscape(t('leftbar.detail.exit_fullscreen')) ?>"></button>
             </div>
             <div class="generic-accordion__content">
-                <?= omoRenderSectionBody($section['entry']) ?>
+                <?php foreach ($section['entries'] as $entry): ?>
+                    <?= omoRenderSectionBody($entry) ?>
+                <?php endforeach; ?>
                 <div class="section-update-meta">
-                    <?= omoRenderSectionUpdateMeta($section['entry'], $organizationId) ?>
+                    <?php foreach ($section['entries'] as $entry): ?>
+                        <?= omoRenderSectionUpdateMeta($entry, $organizationId) ?>
+                    <?php endforeach; ?>
                     <button type="button" class="generic-action-button generic-action-button--icon-only generic-action-button--inline-icon" data-common-panel-fullscreen data-common-panel-fullscreen-icon title="<?= omoApiEscape(t('leftbar.detail.fullscreen')) ?>" aria-label="<?= omoApiEscape(t('leftbar.detail.fullscreen')) ?>">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>
                     </button>

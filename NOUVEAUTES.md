@@ -7,6 +7,7 @@ Les dates déjà indiquées sont conservées. Les dates manquantes sont reconsti
 ## 2026-12-16
 
 - Structure. Le menu « Créer un lien transverse » permet de représenter un cercle ou un rôle à la racine de l’organisation, dans un cercle ou dans un groupe. Le rôle créé reprend les propriétés de la source et conserve ses propres compléments, affectations et droits. Les hachures gardent la même épaisseur et le même espacement sur la grande carte, la mini-carte et le sélecteur, y compris sur les écrans haute résolution.
+- Liens transverses. Dans le panneau de gauche, les propriétés de même nom partagent une seule rubrique. La raison d’être du cercle reste visible avec les compléments du rôle, même après le retrait d’un ancien complément.
 
 ## 2026-12-10
 
