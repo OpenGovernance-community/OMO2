@@ -4,12 +4,12 @@ require_once dirname(__DIR__) . '/bootstrap.php';
 use dbObject\{Holon, Organization};
 
 $sourceLang = [
-    'intro' => ['text' => 'Un rôle représentera « {name} » dans le cercle choisi. Vous pourrez y ajouter des informations et affecter des personnes.', 'context' => 'Explain cross-link creation before choosing a receiving circle.'],
-    'circle' => ['text' => 'Cercle d’accueil', 'context' => 'Receiving circle selector label.'],
-    'choose' => ['text' => 'Choisir un cercle', 'context' => 'Empty initial selection.'],
-    'empty' => ['text' => 'Aucun autre cercle disponible pour ce lien transverse.', 'context' => 'No eligible destination.'],
+    'intro' => ['text' => 'Un rôle représentera « {name} » dans l’espace choisi. Vous pourrez y ajouter des informations et affecter des personnes.', 'context' => 'Explain cross-link creation before choosing a destination.'],
+    'circle' => ['text' => 'Espace d’accueil', 'context' => 'Cross-link destination selector label.'],
+    'choose' => ['text' => 'Choisir l’organisation, un cercle ou un groupe', 'context' => 'Empty initial selection.'],
+    'empty' => ['text' => 'Aucun espace d’accueil disponible pour ce lien transverse.', 'context' => 'No eligible destination.'],
     'denied' => ['text' => 'Vous ne pouvez pas créer de lien transverse depuis cet espace.', 'context' => 'Invalid or inaccessible source.'],
-    'cancel' => ['text' => 'Annuler', 'context' => 'Dismiss the circle picker.'],
+    'cancel' => ['text' => 'Annuler', 'context' => 'Dismiss the destination picker.'],
     'create' => ['text' => 'Créer le lien transverse', 'context' => 'Confirm representation in the selected circle.'],
     'success' => ['text' => 'Lien transverse créé.', 'context' => 'Creation confirmation.'],
     'error' => ['text' => 'Impossible de créer le lien transverse.', 'context' => 'Network failure during creation.'],

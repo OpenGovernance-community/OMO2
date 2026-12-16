@@ -35,6 +35,12 @@ try {
     $source = $make('Product', 2, $root, ['IDholon_template' => $model->getId()]);
     $target = $make('Operations', 2, $root);
     $group = $make('Group', 3, $source);
+    $receivingGroup = $make('Service', 3, $target);
+    $rootId = (int)$root->getId();
+    $groupId = (int)$receivingGroup->getId();
+    $foreignOrganization = mcpFixture(Organization::class, ['name' => 'Other organization', 'shortname' => 'foreign-' . $nonce]);
+    $foreignRoot = mcpFixture(Holon::class, ['name' => 'Other root', 'IDorganization' => $foreignOrganization->getId(),
+        'IDtypeholon' => 4, 'active' => 1, 'visible' => 1]);
     $roleModel = $make('Role model', 1, $root, ['templatename' => 'Role model', 'adminparent' => 1, 'link' => 1]);
     $role = $make('Support', 1, $group, ['IDholon_template' => $roleModel->getId()]);
     $sid = (int)$source->getId();
@@ -67,16 +73,21 @@ try {
     mcpFixture(HolonPermission::class, ['IDholon' => $sid, 'IDpermission' => Permission::findByKey('CAN_ADD_HOLON')->getId(),
         'range' => HolonPermission::RANGE_SELF, 'member_type' => 'member']);
 
-    mcpCheck(array_keys($org->getCrossLinkDestinations($role, $uid)) === [$tid], 'Picker excludes containing circle through groups and non-circles');
-    foreach ([[$sid, $sid], [$sid, $rid], [$sid, $group->getId()], [$rid, $sid], [$group->getId(), $tid],
-        [$model->getId(), $tid], [$sid, $root->getId()], [$sid, $model->getId()]] as [$from, $to]) {
+    $destinations = $org->getCrossLinkDestinations($role, $uid);
+    mcpCheck(isset($destinations[$rootId], $destinations[$tid], $destinations[$groupId]), 'Organization, circle and group are selectable');
+    mcpCheck(str_contains($destinations[$groupId], 'Root › Operations › Service') && str_contains($destinations[$rootId], 'Organisation'), 'Picker labels show destination path and type');
+    mcpCheck(!isset($destinations[$sid]) && !isset($destinations[$rid]), 'Picker excludes roles and the containing circle through groups');
+    foreach ([[$sid, $sid], [$sid, $rid], [$rid, $sid], [$group->getId(), $tid], [$rootId, $tid],
+        [$model->getId(), $tid], [$sid, $foreignRoot->getId()], [$sid, $model->getId()]] as [$from, $to]) {
         mcpCheck(empty($org->createCrossLink((int)$from, (int)$to, $uid)['status']), 'Invalid source or destination');
     }
     $mid = (int)$member->getId();
     mcpCheck(empty($org->createCrossLink($sid, $tid, $mid)['status']), 'Missing source permission');
     $assignment = mcpFixture(UserHolon::class, ['IDuser' => $mid, 'IDholon' => $rid, 'active' => 1, 'is_membership' => 1]);
-    mcpCheck($role->canCreateCrossLink($mid) && !$org->getCrossLinkDestinations($role, $mid), 'Receiving circle requires its own permission');
-    mcpCheck(empty($org->createCrossLink($rid, $tid, $mid)['status']), 'Missing destination permission');
+    mcpCheck($role->canCreateCrossLink($mid) && !$org->getCrossLinkDestinations($role, $mid), 'Each destination requires its own permission');
+    foreach ([$tid, $rootId, $groupId] as $destinationId) {
+        mcpCheck(empty($org->createCrossLink($rid, $destinationId, $mid)['status']), 'Missing destination permission');
+    }
     $assignment->delete();
     mcpCheck(empty($org->saveHolonEditorDefinition(['name' => 'Invalid', 'templateId' => $sid], $uid, $tid)['status']), 'Ordinary creation cannot bypass checks');
     $previousHistory = History::getLatestOrganizationEntryId($oid);
@@ -90,6 +101,21 @@ try {
     mcpCheck(!$link->isMandatoryTemplateInstance() && History::getLatestOrganizationEntryId($oid) > $previousHistory, 'Independent creation with history');
     mcpCheck(empty($org->createCrossLink($sid, $tid, $uid)['status']), 'Duplicate rejected');
     mcpCheck(empty($org->createCrossLink($id, $sid, $uid)['status']), 'No representation chains');
+    foreach ([$rootId, $groupId] as $destinationId) {
+        mcpCheck(isset($org->getCrossLinkDestinations($source, $uid)[$destinationId]), 'Each destination is independent of its parent circle');
+        $additional = $org->createCrossLink($sid, $destinationId, $uid);
+        mcpCheck(!empty($additional['status']), 'Create a representation at the organization root or in a group');
+        $additionalId = (int)$additional['targetId'];
+        $representation = new Holon();
+        mcpCheck($representation->load($additionalId, true) && (int)$representation->get('IDholon_parent') === $destinationId
+            && (int)$representation->get('IDtypeholon') === 1 && $representation->isCrossLink(), 'Role is attached to the selected destination');
+        mcpCheck(array_column($representation->getPropertyEntries(), 'effectiveValue', 'name')['Purpose'] === 'Source purpose', 'Properties inherited in every destination');
+        mcpCheck(!isset($org->getCrossLinkDestinations($source, $uid)[$destinationId])
+            && empty($org->createCrossLink($sid, $destinationId, $uid)['status']), 'Same destination cannot be selected twice');
+        mcpCheck(!empty($representation->changeArchiveState($oid, false, 'reassign')['status']), 'Archive representation');
+        mcpCheck(!empty($representation->changeArchiveState($oid, true)['status']), 'Restore representation in original destination');
+        mcpCheck(!empty($org->deleteHolonDefinition($additionalId, $uid, false, 'reassign')['status']), 'Remove representation');
+    }
     $data = $org->getHolonCreationEditorData($tid, $id);
     mcpCheck($data['isCrossLink'] && array_column($data['templateCatalog'], 'id') === [$sid], 'Only the represented holon in editor');
     $fields = array_column($data['holon']['properties'], null, 'name');

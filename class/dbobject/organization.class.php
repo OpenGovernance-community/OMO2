@@ -136,12 +136,12 @@
                 'choisissez_le_traitement_des_autorites' => ['text' => 'Choisissez le traitement des autorités.', 'context' => 'Validation or action feedback for organization.'],
                 'l_espace_et_ses_autorites_n_ont_pas_pu_etre_supprimes' => ['text' => 'L’espace et ses autorités n’ont pas pu être supprimés.', 'context' => 'Validation or action feedback for organization.'],
                 'espace_supprime' => ['text' => 'Espace supprimé.', 'context' => 'Validation or action feedback for organization.'],
-                'cross_link.invalid' => ['text' => 'Ce lien transverse ne peut pas être créé dans ce cercle. Vérifiez la destination et vos droits.', 'context' => 'Invalid or unauthorized cross-link source or destination.'],
-                'cross_link.duplicate' => ['text' => 'Cet espace est déjà représenté dans ce cercle.', 'context' => 'Duplicate representation in one receiving circle.'],
+                'cross_link.invalid' => ['text' => 'Impossible de créer ce lien transverse dans cet espace. Vérifiez la destination et vos droits.', 'context' => 'Invalid or unauthorized cross-link source or destination.'],
+                'cross_link.duplicate' => ['text' => 'Un lien transverse représente déjà cet espace à cet endroit.', 'context' => 'Duplicate representation in the selected destination.'],
                 'cross_link.failed' => ['text' => 'Impossible de créer le lien transverse.', 'context' => 'Cross-link transaction failed.'],
                 'cross_link.in_use' => ['text' => 'Un lien transverse dans « {circle} » représente encore cet espace ou l’un de ses descendants. Supprimez d’abord ce lien, en le restaurant si nécessaire.', 'context' => 'A cross-link outside the deleted branch would lose its source.'],
                 'cross_link.fixed_source' => ['text' => 'Le rôle ou le cercle représenté par ce lien transverse ne peut pas être remplacé.', 'context' => 'A cross-link was edited with a different source.'],
-                'cross_link.history' => ['text' => 'Création du lien transverse {link} représentant {source} dans {circle}.', 'context' => 'History text with references to the role, source and receiving circle.'],
+                'cross_link.history' => ['text' => 'Création du lien transverse {link} représentant {source} dans {circle}.', 'context' => 'History references to the role and source. The circle placeholder names the receiving organization, circle or group.'],
                 'le_deplacement_demande_est_invalide' => ['text' => 'Le déplacement demandé est invalide.', 'context' => 'Validation or action feedback for organization.'],
                 'l_espace_a_deplacer_est_introuvable' => ['text' => 'L’espace à déplacer est introuvable.', 'context' => 'Validation or action feedback for organization.'],
                 'le_parent_actuel_de_cet_espace_est_introuvable' => ['text' => 'Le parent actuel de cet espace est introuvable.', 'context' => 'Validation or action feedback for organization.'],
@@ -10809,11 +10809,11 @@
 			}));
 		}
 
-		private function isCrossLinkDestination(Holon $circle, int $sourceId, int $containingCircleId): bool
+		private function isCrossLinkDestination(Holon $destination, int $sourceId, int $containingCircleId): bool
 		{
-			return (int)$circle->get('IDtypeholon') === 2
-				&& $circle->get('active') && !$circle->get('archived_at') && !$circle->isTemplateNode()
-				&& (int)$circle->getId() !== $sourceId && (int)$circle->getId() !== $containingCircleId;
+			return in_array((int)$destination->get('IDtypeholon'), [2, 3, 4], true)
+				&& $destination->get('active') && !$destination->get('archived_at') && !$destination->isTemplateNode()
+				&& (int)$destination->getId() !== $sourceId && (int)$destination->getId() !== $containingCircleId;
 		}
 
 		public function getCrossLinkDestinations(Holon $source, int $userId): array
@@ -10826,6 +10826,7 @@
 			$nodes->loadSubtreeHydrated((int)$this->getEnabledStructuralRootHolon()->getId());
 			$represented = [];
 			$paths = [];
+			$typeLabels = [];
 			$destinations = [];
 			foreach ($nodes as $node) {
 				$id = (int)$node->getId();
@@ -10834,7 +10835,11 @@
 					$represented[$parentId] = true;
 				}
 				$paths[$id] = (isset($paths[$parentId]) ? $paths[$parentId] . ' › ' : '') . $node->getDisplayName();
-				if ($this->isCrossLinkDestination($node, $sourceId, $containingCircleId)) $destinations[$id] = $paths[$id];
+				if ($this->isCrossLinkDestination($node, $sourceId, $containingCircleId)) {
+					$typeId = (int)$node->get('IDtypeholon');
+					$typeLabels[$typeId] ??= $this->getHolonTypeLabelForEditor($typeId);
+					$destinations[$id] = $paths[$id] . ' (' . $typeLabels[$typeId] . ')';
+				}
 			}
 
 			$destinations = array_diff_key($destinations, $represented);
@@ -10866,13 +10871,13 @@
 					$nodes[(int)$node->getId()] = $node;
 				}
 				$source = $nodes[$sourceId] ?? null;
-				$circle = $nodes[$circleId] ?? null;
+				$destination = $nodes[$circleId] ?? null;
 				$root = $this->getEnabledStructuralRootHolon();
-				if (!$root || !$source || !$circle || $userId <= 0
-					|| !$this->containsHolon($source) || !$this->containsHolon($circle)
+				if (!$root || !$source || !$destination || $userId <= 0
+					|| !$this->containsHolon($source) || !$this->containsHolon($destination)
 					|| !$source->canCreateCrossLink($userId)
-					|| !$this->isCrossLinkDestination($circle, $sourceId, $source->getContainingCircleId())
-					|| !$circle->isAllowed('CAN_ADD_HOLON', false, $userId)) {
+					|| !$this->isCrossLinkDestination($destination, $sourceId, $source->getContainingCircleId())
+					|| !$destination->isAllowed('CAN_ADD_HOLON', false, $userId)) {
 					throw new \DomainException('cross_link.invalid');
 				}
 				$existing = self::fetchAll('SELECT id FROM holon WHERE IDholon_parent = :circle AND IDholon_template = :source AND active = 1 FOR UPDATE',
@@ -10880,13 +10885,13 @@
 				if ($existing === false) throw new \RuntimeException('Cannot check existing cross-links');
 				if ($existing) throw new \DomainException('cross_link.duplicate');
 
-				$role = $this->createChildFromSource($circle, $source, (int)$root->getId(), $userId, 1);
+				$role = $this->createChildFromSource($destination, $source, (int)$root->getId(), $userId, 1);
 				if (!$role) throw new \RuntimeException('Cannot save representation role');
 				$snapshot = $this->buildHolonHistorySnapshot($role, ['includePermissions' => true]);
 				$content = self::uiMessage('cross_link.history', [
 					'link' => $this->buildHolonHistoryHolonToken($snapshot['holon']),
 					'source' => History::buildReferenceToken('holon', $sourceId, $source->getDisplayName()),
-					'circle' => History::buildReferenceToken('holon', $circleId, $circle->getDisplayName()),
+					'circle' => History::buildReferenceToken('holon', $circleId, $destination->getDisplayName()),
 				]);
 				$result = $this->recordHolonCreatedHistory($role, $userId, $snapshot, $content);
 				if (empty($result['status'])) throw new \RuntimeException('Cannot record cross-link history');
