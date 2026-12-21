@@ -36,6 +36,10 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                         const hiddenConsultationInput = form.querySelector('[data-omo-decision-mj-hidden-consultation-proposals]');
                         const hiddenProposalDiscussionsInput = form.querySelector('[data-omo-decision-mj-hidden-proposal-discussions]');
                         const hiddenLiveResultsInput = form.querySelector('[data-omo-decision-mj-hidden-live-results]');
+                        const decisionType = form.elements.namedItem('decision_type');
+                        const negativeInput = form.elements.namedItem('allow_negative_majority');
+                        const negativeSummary = form.querySelector('[data-omo-decision-mj-negative-summary]');
+                        const isBinding = () => decisionType && decisionType.value === 'decision';
                         const hiddenRandomOrderInput = form.querySelector('[data-omo-decision-mj-hidden-random-order]');
                         const hiddenOneProposalAtATimeInput = form.querySelector('[data-omo-decision-mj-hidden-one-proposal-at-a-time]');
                         const hiddenProposalContentTitleInput = form.querySelector('[data-omo-decision-proposal-content-hidden-title]');
@@ -274,6 +278,11 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                                         ? String(liveResultsSummary.getAttribute('data-anonymous-label') || yesLabel)
                                     : String(liveResultsSummary.getAttribute('data-named-label') || yesLabel));
                             }
+                            if (negativeInput && !isBinding()) negativeInput.value = '';
+                            if (negativeSummary) {
+                                negativeSummary.hidden = !isBinding();
+                                negativeSummary.querySelector('span').textContent = negativeInput?.value ? yesLabel : noLabel;
+                            }
                             if (randomOrderSummary) {
                                 randomOrderSummary.textContent = hiddenRandomOrderInput && hiddenRandomOrderInput.value ? yesLabel : noLabel;
                             }
@@ -402,6 +411,11 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                             }
                             popupConsultation.checked = !!(hiddenConsultationInput && hiddenConsultationInput.value);
                             popupProposalDiscussions.checked = !!(hiddenProposalDiscussionsInput && hiddenProposalDiscussionsInput.value);
+                            const popupNegative = modalBody.querySelector('[data-omo-decision-mj-popup-negative]');
+                            if (popupNegative) {
+                                popupNegative.closest('[data-omo-decision-mj-negative-option]').hidden = !isBinding();
+                                popupNegative.checked = isBinding() && !!negativeInput?.value;
+                            }
                             popupRandomOrder.checked = !!(hiddenRandomOrderInput && hiddenRandomOrderInput.value);
                             popupOneProposalAtATime.checked = !!(hiddenOneProposalAtATimeInput && hiddenOneProposalAtATimeInput.value);
                             popupProposalContentTitle.checked = !!(hiddenProposalContentTitleInput && hiddenProposalContentTitleInput.value);
@@ -467,6 +481,9 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                                             }
                                         });
                                     });
+                                }
+                                if (negativeInput && popupNegative) {
+                                    negativeInput.value = isBinding() && popupNegative.checked ? '1' : '';
                                 }
                                 if (hiddenRandomOrderInput) {
                                     hiddenRandomOrderInput.value = popupRandomOrder.checked ? '1' : '';
@@ -624,7 +641,7 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                                 removeButton.addEventListener('click', function () {
                                     closeProposalMenus();
                                     card.parentNode.removeChild(card);
-                                    if (proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]').length < 2) {
+                                    if (proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]').length === 0) {
                                         proposalList.appendChild(createProposalCard(''));
                                     }
                                     refreshProposalLabels();
@@ -683,6 +700,7 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
 
                         Array.prototype.forEach.call(proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]'), bindProposalCard);
                         refreshProposalLabels();
+                        decisionType?.addEventListener('change', syncSettingsSummary);
                         syncSettingsSummary();
                         form.commonDecisionQuestionSettings = {
                             button: settingsOpenButton, editable: payload.proposalEditable === true,
@@ -757,6 +775,7 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                                     if (!result || !result.status) {
                                         throw new Error(result && result.message ? result.message : (payload.texts && payload.texts.error ? payload.texts.error : 'Erreur'));
                                     }
+                                    window.omoRefreshDecisionIndex?.({ silent: true });
                                     if (typeof window.commonDrawerMarkSaved === 'function') window.commonDrawerMarkSaved(form);
                                     setFeedback(result.message || (payload.texts && payload.texts.success ? payload.texts.success : ''), false);
                                     if (result.redirectUrl) {

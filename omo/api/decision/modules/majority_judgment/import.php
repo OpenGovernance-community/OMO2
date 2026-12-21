@@ -11,17 +11,12 @@ if (!function_exists('omoDecisionMajorityJudgmentImportBlock')) {
     function omoDecisionMajorityJudgmentImportBlock(DecisionProcess $decision, DecisionGroup $group, array $processBlueprint, array $blockBlueprint, $isPrimaryGroup = false)
     {
         $proposals = is_array($blockBlueprint['proposals'] ?? null) ? $blockBlueprint['proposals'] : [];
-        if (count($proposals) < 2) {
-            return [
-                'status' => false,
-                'message' => omoDecisionUiT('le_jugement_majoritaire_importe_au_moins_deux_propositions_par_bloc'),
-            ];
-        }
 
         $config = omoDecisionMajorityJudgmentBuildConfig($blockBlueprint['method_config'] ?? []);
         if (count((array)($config['counted_scores'] ?? [])) < 2) {
             $config = omoDecisionMajorityJudgmentBuildConfig([
                 'mention_options' => omoDecisionMajorityJudgmentGetDefaultMentionOptions(),
+                'allow_negative_majority' => $config['allow_negative_majority'],
                 'is_anonymous' => !empty($config['is_anonymous']),
                 'allow_anonymous_votes' => !empty($config['allow_anonymous_votes']),
                 'allow_consultation_proposals' => !empty($config['allow_consultation_proposals']),
@@ -29,6 +24,9 @@ if (!function_exists('omoDecisionMajorityJudgmentImportBlock')) {
             ]);
         }
 
+        if (($blockBlueprint['decision_type'] ?? DecisionProcess::TYPE_DECISION) !== DecisionProcess::TYPE_DECISION) {
+            $config['allow_negative_majority'] = false;
+        }
         $parameters = omoDecisionMajorityJudgmentMergeConfigIntoParameters([], $config, [
             'proposal_count' => count($proposals),
             'created_from_module' => 'majority_judgment',

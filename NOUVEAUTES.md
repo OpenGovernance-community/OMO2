@@ -4,6 +4,16 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-12-21
+
+- Décisions. Décocher une phase d’élaboration ou d’évaluation efface ses dates de début et de fin à l’enregistrement, sans modifier les dates de l’autre phase.
+- Décisions. Lorsqu’une date d’évaluation est définie mais que le scrutin reste en préparation faute de propositions, un avertissement signale les blocs à compléter. La liste des scrutins affiche aussi un symbole d’alerte.
+- Décisions. La liste se met à jour après chaque enregistrement. Une proposition par bloc suffit pour lancer un scrutin.
+- Jugement majoritaire. Un bloc décisionnaire peut autoriser la proposition classée première à être retenue malgré une mention négative. Les participants voient la règle choisie dans les informations du scrutin. Par défaut, une mention positive reste nécessaire.
+- Décisions. Un scrutin peut être enregistré sans proposition. Si un bloc ne contient aucune proposition, le scrutin reste modifiable en préparation, sauf si une phase d’élaboration en cours ou à venir permet encore d’en ajouter.
+
+- Décisions. Pendant l’élaboration, chaque proposition est enregistrée dans le bloc choisi. L’ordre des propositions et la détection des doublons sont désormais propres à chaque bloc.
+
 ## 2026-12-16
 
 - Structure. Le menu « Créer un lien transverse » permet de représenter un cercle ou un rôle à la racine de l’organisation, dans un cercle ou dans un groupe. Le rôle créé reprend les propriétés de la source et conserve ses propres compléments, affectations et droits. Les hachures gardent la même épaisseur et le même espacement sur la grande carte, la mini-carte et le sélecteur, y compris sur les écrans haute résolution.

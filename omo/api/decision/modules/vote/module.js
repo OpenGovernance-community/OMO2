@@ -571,7 +571,7 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                                 removeButton.addEventListener('click', function () {
                                     closeProposalMenus();
                                     card.parentNode.removeChild(card);
-                                    if (proposalList.querySelectorAll('[data-omo-decision-vote-proposal-card]').length < 2) {
+                                    if (proposalList.querySelectorAll('[data-omo-decision-vote-proposal-card]').length === 0) {
                                         proposalList.appendChild(createProposalCard(''));
                                     }
                                     refreshProposalLabels();
@@ -757,6 +757,7 @@ window.commonPageScripts["/omo/api/decision/modules/vote/module.js"] = function 
                                         return;
                                     }
 
+                                    window.omoRefreshDecisionIndex?.({ silent: true });
                                     if (typeof window.commonDrawerMarkSaved === 'function') window.commonDrawerMarkSaved(form);
                                     setFeedback(response.message || (payload.texts && payload.texts.success ? payload.texts.success : ''), false);
 

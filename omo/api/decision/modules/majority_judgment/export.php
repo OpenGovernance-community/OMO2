@@ -78,6 +78,8 @@ if (!function_exists('omoDecisionMajorityJudgmentBuildExportRows')) {
                     'count' => (int)($stat['count'] ?? 0),
                     'counted_count' => (int)($stat['counted_count'] ?? 0),
                     'no_opinion_count' => (int)($stat['no_opinion_count'] ?? 0),
+                    'is_leading' => !empty($stat['is_leading']),
+                    'has_positive_majority' => !empty($stat['has_positive_majority']),
                     'majority_score' => $stat['majority_score'] ?? null,
                     'majority_label' => (string)($stat['majority_label'] ?? ''),
                     'distribution' => $distribution,

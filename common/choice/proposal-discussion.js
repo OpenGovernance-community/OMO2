@@ -909,6 +909,7 @@
             requestJson(editUrl, {method: 'POST', body: body})
                 .then(function (payload) {
                     updateVisibleProposal(button, payload.proposal || {});
+                    window.omoRefreshDecisionIndex?.({ silent: true });
                     if (typeof window.commonTopbarCloseModal === 'function') {
                         window.commonTopbarCloseModal();
                     }
@@ -988,6 +989,7 @@
             requestJson(deleteUrl, {method: 'POST', body: body})
                 .then(function (payload) {
                     removeDeletedProposal(deleteButton);
+                    window.omoRefreshDecisionIndex?.({ silent: true });
                     notify(payload.message || 'Proposition supprimée.', 'success');
                 })
                 .catch(function (error) {

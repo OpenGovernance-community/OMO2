@@ -702,6 +702,7 @@ var omoUiText = window.omoUiText || function (key, fallback) { return fallback; 
                                 if (!result || !result.status) {
                                     throw new Error(result && result.message ? result.message : (payload.texts && payload.texts.error ? payload.texts.error : 'Erreur'));
                                 }
+                                window.omoRefreshDecisionIndex?.({ silent: true });
                                 if (typeof window.commonDrawerMarkSaved === 'function') window.commonDrawerMarkSaved(form);
                                 setFeedback(result.message || (payload.texts && payload.texts.success ? payload.texts.success : ''), false);
                                 if (result.redirectUrl) {

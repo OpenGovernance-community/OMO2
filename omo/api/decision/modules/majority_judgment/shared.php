@@ -213,6 +213,7 @@ if (!function_exists('omoDecisionMajorityJudgmentBuildConfig')) {
                 || array_key_exists('allow_consultation_proposals', $decisionOrParameters)
                 || array_key_exists('allow_proposal_discussions', $decisionOrParameters)
                 || array_key_exists('show_live_results', $decisionOrParameters)
+                || array_key_exists('allow_negative_majority', $decisionOrParameters)
                 || array_key_exists('randomize_proposal_order', $decisionOrParameters)
                 || array_key_exists('one_proposal_at_a_time', $decisionOrParameters)
                 || array_key_exists('proposal_content', $decisionOrParameters)
@@ -271,6 +272,8 @@ if (!function_exists('omoDecisionMajorityJudgmentBuildConfig')) {
             'allow_consultation_proposals' => !empty($methodParameters['allow_consultation_proposals']),
             'allow_proposal_discussions' => !array_key_exists('allow_proposal_discussions', $methodParameters) || !empty($methodParameters['allow_proposal_discussions']),
             'show_live_results' => !empty($methodParameters['show_live_results']),
+            'allow_negative_majority' => !empty($methodParameters['allow_negative_majority'])
+                && (!is_object($decisionOrParameters) || $decisionOrParameters->get('decision_type') === DecisionProcess::TYPE_DECISION),
             'randomize_proposal_order' => !empty($methodParameters['randomize_proposal_order']),
             'one_proposal_at_a_time' => !empty($methodParameters['one_proposal_at_a_time']),
             'proposal_content' => omoDecisionNormalizeProposalContent($methodParameters['proposal_content'] ?? null),
@@ -371,6 +374,7 @@ if (!function_exists('omoDecisionMajorityJudgmentCompareStats')) {
         $config = omoDecisionMajorityJudgmentBuildConfig($configOrParameters);
         $leftDistribution = omoDecisionMajorityJudgmentGetCountedDistribution((array)($leftStat['distribution'] ?? []), $config);
         $rightDistribution = omoDecisionMajorityJudgmentGetCountedDistribution((array)($rightStat['distribution'] ?? []), $config);
+        if ($leftDistribution === $rightDistribution) return 0;
         $leftRemaining = array_sum($leftDistribution);
         $rightRemaining = array_sum($rightDistribution);
 
@@ -420,6 +424,7 @@ if (!function_exists('omoDecisionMajorityJudgmentMergeConfigIntoParameters')) {
         $methodParameters['allow_consultation_proposals'] = !empty($normalizedConfig['allow_consultation_proposals']) ? 1 : 0;
         $methodParameters['allow_proposal_discussions'] = !empty($normalizedConfig['allow_proposal_discussions']) ? 1 : 0;
         $methodParameters['show_live_results'] = !empty($normalizedConfig['show_live_results']) ? 1 : 0;
+        $methodParameters['allow_negative_majority'] = !empty($normalizedConfig['allow_negative_majority']) ? 1 : 0;
         $methodParameters['randomize_proposal_order'] = !empty($normalizedConfig['randomize_proposal_order']) ? 1 : 0;
         $methodParameters['one_proposal_at_a_time'] = !empty($normalizedConfig['one_proposal_at_a_time']) ? 1 : 0;
         $methodParameters['proposal_content'] = omoDecisionNormalizeProposalContent($normalizedConfig['proposal_content'] ?? ($methodParameters['proposal_content'] ?? null));
@@ -541,6 +546,9 @@ if (!function_exists('omoDecisionMajorityJudgmentBuildStats')) {
                 'counted_count' => 0,
                 'no_opinion_count' => 0,
                 'majority_score' => null,
+                'has_positive_majority' => false,
+                'is_leading' => false,
+                'can_confirm' => false,
                 'majority_label' => '',
                 'scale' => $effectiveScale,
             ];
@@ -584,7 +592,24 @@ if (!function_exists('omoDecisionMajorityJudgmentBuildStats')) {
             }
 
             $stats[$proposalId]['majority_score'] = $majorityScore;
+            $stats[$proposalId]['has_positive_majority'] = $majorityScore > omoDecisionMajorityJudgmentGetNoOpinionScore();
             $stats[$proposalId]['majority_label'] = (string)($mentions[$majorityScore] ?? '');
+        }
+
+        // Use the same tie-break as the displayed ranking. No counted grade means no candidate.
+        $leaders = [];
+        foreach ($stats as $id => $stat) {
+            if ($stat['majority_score'] === null || (!$stat['has_positive_majority'] && !$config['allow_negative_majority'])) {
+                continue;
+            }
+            $stats[$id]['can_confirm'] = $stat['has_positive_majority'];
+            $comparison = $leaders ? omoDecisionMajorityJudgmentCompareStats($stat, $stats[$leaders[0]], $config) : -1;
+            if ($comparison < 0) $leaders = [$id];
+            elseif ($comparison === 0) $leaders[] = $id;
+        }
+        foreach ($leaders as $id) {
+            $stats[$id]['is_leading'] = true;
+            $stats[$id]['can_confirm'] = true;
         }
 
         return $stats;

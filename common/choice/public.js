@@ -483,6 +483,7 @@ window.commonPageScripts["/common/choice/public.js"] = function (pageConfig, pag
                             setSubmitting(targetForm, false);
 
                             if (payload && payload.status) {
+                                window.omoRefreshDecisionIndex?.({ silent: true });
                                 reloadDecisionView(targetForm, payload.redirectUrl || '');
                                 return;
                             }

@@ -72,6 +72,7 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
                     });
                 }
                 notifyQuestionSwitch(result.message, 'success');
+                window.omoRefreshDecisionIndex?.({ silent: true });
                 openEditorUrl(result.redirectUrl);
             } catch (error) {
                 notifyQuestionSwitch(error && error.message ? error.message : errorMessage, 'error');
@@ -542,7 +543,8 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
                 });
                 root.deletedQuestionIds = new Set();
                 root.dataset.multiInitialSignature = getMultiEditorSignature(root);
-                notifyQuestionSwitch(root.getAttribute('data-saved-message') || 'Scrutin enregistré.', 'success');
+                window.omoRefreshDecisionIndex?.({ silent: true });
+                notifyQuestionSwitch(data.message || root.getAttribute('data-saved-message') || 'Scrutin enregistré.', 'success');
                 openEditorUrl(activeRedirectUrl || lastRedirectUrl, omoUiText("prises_de_decision", "Prises de décision"));
             })
             .catch(function (error) {
@@ -831,6 +833,7 @@ window.commonPageScripts["/omo/api/decision/edit_shared.js"] = function (pageCon
                         );
                     }
 
+                    window.omoRefreshDecisionIndex?.({ silent: true });
                     openEditorUrl(
                         String(result.data.redirectUrl || ''),
                         String(result.data.drawerTitle || omoUiText("prises_de_decision", "Prises de décision"))

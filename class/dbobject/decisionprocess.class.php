@@ -27,6 +27,7 @@ class DecisionProcess extends DbObject
         {
             return [
                 'impossible_de_synchroniser_les_dates_dans_l_agenda' => ['text' => 'Impossible de synchroniser les dates dans l’agenda.', 'context' => 'Validation or action feedback for decisionprocess.'],
+                'date_non_retenue' => ['text' => 'Le résultat du jugement majoritaire ne permet pas de confirmer cette date.', 'context' => 'Judgment required for calendar confirmation.'],
                 'cette_date_ne_peut_pas_etre_confirmee_ou_annulee' => ['text' => 'Cette date ne peut pas être confirmée ou annulée.', 'context' => 'Validation or action feedback for decisionprocess.'],
                 'impossible_de_mettre_a_jour_les_agendas' => ['text' => 'Impossible de mettre à jour les agendas.', 'context' => 'Validation or action feedback for decisionprocess.'],
                 'impossible_de_sauvegarder_la_decision_et_son_agenda' => ['text' => 'Impossible de sauvegarder la décision et son agenda.', 'context' => 'Validation or action feedback for decisionprocess.'],
@@ -91,16 +92,7 @@ class DecisionProcess extends DbObject
                 $proposal->load((int)$proposal->getId(), true);
                 $groupId = (int)$group->getId();
                 if (!isset($groupData[$groupId])) {
-                    $responses = [];
-                    foreach ($group->getResponses(DecisionResponse::STATUS_SUBMITTED) as $response) {
-                        foreach ($participants as $participant) {
-                            if ((int)$participant->getId() === (int)$response->get('IDdecision_participant')
-                                && !in_array($participant->get('status'), [DecisionParticipant::STATUS_DECLINED, DecisionParticipant::STATUS_REVOKED], true)) {
-                                $responses[(int)$participant->getId()] = $response;
-                                break;
-                            }
-                        }
-                    }
+                    $responses = $this->getCalendarResponses($group, $participants);
                     $winner = null;
                     if ($group->get('decision_type') === DecisionProcess::TYPE_DECISION
                         && in_array($this->get('status'), [DecisionProcess::STATUS_RESULTS, DecisionProcess::STATUS_ARCHIVED], true)) {
@@ -216,11 +208,27 @@ class DecisionProcess extends DbObject
         return true;
     }
 
+    private function getCalendarResponses(DecisionGroup $group, array $participants): array
+    {
+        $responses = [];
+        foreach ($group->getResponses(DecisionResponse::STATUS_SUBMITTED) as $response) {
+            foreach ($participants as $participant) {
+                if ((int)$participant->getId() === (int)$response->get('IDdecision_participant')
+                    && !in_array($participant->get('status'), [DecisionParticipant::STATUS_DECLINED, DecisionParticipant::STATUS_REVOKED], true)) {
+                    $responses[(int)$participant->getId()] = $response;
+                    break;
+                }
+            }
+        }
+        return $responses;
+    }
+
     /** null means no unique winner: keep every date tentative. */
     public function getCalendarWinningProposalId(DecisionGroup $group, array $responses): ?int
     {
         if (!$responses) return null;
-        $proposals = array_values(array_filter($group->getProposals(true)->getArrayCopy(), static fn($proposal) => (bool)$proposal->get('start_at')));
+        $allProposals = $group->getProposals(true)->getArrayCopy();
+        $proposals = array_values(array_filter($allProposals, static fn($proposal) => (bool)$proposal->get('start_at')));
         if (!$proposals) return null;
         $method = $group->get('evaluation_method');
         $scores = [];
@@ -236,9 +244,13 @@ class DecisionProcess extends DbObject
             }
         } elseif ($method === DecisionProcess::METHOD_MAJORITY_JUDGMENT) {
             require_once dirname(__DIR__, 2) . '/omo/api/decision/modules/majority_judgment/shared.php';
-            foreach (\omoDecisionMajorityJudgmentBuildStats($proposals, $responses, $group) as $id => $stat) {
-                if ($stat['majority_score'] !== null) $scores[$id] = [$stat['majority_score']];
+            $stats = \omoDecisionMajorityJudgmentBuildStats($allProposals, $responses, $group);
+            $leaders = array_keys(array_filter($stats, static fn($stat) => $stat['is_leading']));
+            if (count($leaders) !== 1) return null;
+            foreach ($proposals as $proposal) {
+                if ((int)$proposal->getId() === $leaders[0]) return $leaders[0];
             }
+            return null;
         }
         if (!$scores) return null;
         $best = max($scores);
@@ -261,6 +273,15 @@ class DecisionProcess extends DbObject
             $group = $proposal->getDecisionGroup();
             if (!$group || !$group->areProposalDatesEnabled()) throw new \RuntimeException('proposal_dates_disabled');
             $parameters = DecisionGovernanceAction::normalizeState($group->get('parameters'));
+            if ($status === Event::STATUS_CONFIRMED && $group->get('evaluation_method') === self::METHOD_MAJORITY_JUDGMENT) {
+                require_once dirname(__DIR__, 2) . '/omo/api/decision/modules/majority_judgment/shared.php';
+                $responses = $this->getCalendarResponses($group, $this->getParticipants(true)->getArrayCopy());
+                $stats = \omoDecisionMajorityJudgmentBuildStats($group->getProposals(true)->getArrayCopy(), $responses, $group);
+                if (empty($stats[(int)$proposal->getId()]['can_confirm'])) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return ['status' => false, 'message' => self::uiMessage('date_non_retenue')];
+                }
+            }
             if ($group->get('decision_type') === DecisionProcess::TYPE_DECISION && $status === Event::STATUS_CONFIRMED) {
                 foreach ($group->getProposals(true) as $other) {
                     if ($other->get('start_at')) $parameters['calendar_statuses'][(int)$other->getId()] = Event::STATUS_CANCELLED;
@@ -953,6 +974,43 @@ class DecisionProcess extends DbObject
         ];
     }
 
+    private function getProposalBlockers(\DateTimeInterface $now, string $targetStatus): array
+    {
+        if ((int)$this->getId() <= 0 || $this->isGovernanceWorkflow()) return [];
+
+        $start = self::normalizeDateTimeValue($this->get('consultation_start_at'));
+        $end = self::normalizeDateTimeValue($this->get('consultation_end_at'));
+        $evaluation = self::normalizeDateTimeValue($this->get('evaluation_start_at'));
+        $canCollect = self::getStatusRank($targetStatus) < self::getStatusRank(self::STATUS_EVALUATION)
+            && $start && (!$end || ($end > $now && $end > $start))
+            && (!$evaluation || ($evaluation > $now && $evaluation > $start));
+
+        return DecisionGroup::getGroupsMissingProposals((int)$this->getId(), $canCollect);
+    }
+
+    public function getBlockedEvaluationGroups(): array
+    {
+        if ($this->get('status') !== self::STATUS_DRAFT || !self::normalizeDateTimeValue($this->get('evaluation_start_at'))) {
+            return [];
+        }
+        return $this->getProposalBlockers(new \DateTimeImmutable(), self::STATUS_DRAFT);
+    }
+
+    // Run once after all blocks, proposals and deletions have been saved.
+    public function enforceProposalMinimum(?string $previousStatus): bool
+    {
+        $status = self::normalizeStatus($this->get('status'));
+        if (self::getStatusRank($previousStatus ?? self::STATUS_DRAFT) >= self::getStatusRank(self::STATUS_EVALUATION)
+            || !$this->getProposalBlockers(new \DateTimeImmutable(), $status)) {
+            return false;
+        }
+        if ($status !== self::STATUS_DRAFT) {
+            $this->set('status', self::STATUS_DRAFT);
+            if (empty($this->save()['status'])) throw new \RuntimeException('decision_save_failed');
+        }
+        return true;
+    }
+
     public function resolveAutomaticStatus($referenceDateTime = null)
     {
         if ($this->isInterruptedEvaluationDraft()) return self::STATUS_DRAFT;
@@ -1006,12 +1064,17 @@ class DecisionProcess extends DbObject
             && in_array($currentStatus, [self::STATUS_DRAFT, self::STATUS_SCHEDULED, self::STATUS_CONSULTATION], true)
         ) {
             $hasUpcomingEvaluation = $evaluationStart instanceof \DateTimeInterface && $evaluationStart > $referenceDateTime;
-            return $hasUpcomingEvaluation ? self::STATUS_SCHEDULED : self::STATUS_DRAFT;
+            $derivedStatus = $hasUpcomingEvaluation ? self::STATUS_SCHEDULED : self::STATUS_DRAFT;
+        } elseif (self::getStatusRank($derivedStatus) < self::getStatusRank($currentStatus)) {
+            $derivedStatus = $currentStatus;
         }
 
-        return self::getStatusRank($derivedStatus) > self::getStatusRank($currentStatus)
-            ? $derivedStatus
-            : $currentStatus;
+        if ($derivedStatus !== self::STATUS_DRAFT
+            && self::getStatusRank($currentStatus) < self::getStatusRank(self::STATUS_EVALUATION)
+            && $this->getProposalBlockers($referenceDateTime, $derivedStatus)) {
+            return self::STATUS_DRAFT;
+        }
+        return $derivedStatus;
     }
 
     public function syncLifecycleStatus($referenceDateTime = null)
@@ -3544,7 +3607,8 @@ class DecisionProcess extends DbObject
             $referenceDateTime = new \DateTimeImmutable('now');
         }
 
-        return $consultationStart instanceof \DateTimeInterface && $consultationStart <= $referenceDateTime;
+        return $consultationStart instanceof \DateTimeInterface && $consultationStart <= $referenceDateTime
+            && ($status !== self::STATUS_DRAFT || $this->resolveAutomaticStatus($referenceDateTime) !== self::STATUS_DRAFT);
     }
 
     public function hasConsultationEnded($referenceDateTime = null)
@@ -3613,11 +3677,8 @@ class DecisionProcess extends DbObject
             $referenceDateTime = new \DateTimeImmutable('now');
         }
 
-        if ($status === self::STATUS_EVALUATION) {
-            return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime;
-        }
-
-        return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime;
+        return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime
+            && ($status === self::STATUS_EVALUATION || $this->resolveAutomaticStatus($referenceDateTime) !== self::STATUS_DRAFT);
     }
 
     /** Count respondents once, and require a submitted ballot in every active evaluation block. */

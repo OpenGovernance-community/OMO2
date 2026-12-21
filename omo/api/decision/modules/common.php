@@ -886,37 +886,6 @@ if (!function_exists('omoDecisionBuildProposalItemsFromDecision')) {
     }
 }
 
-if (!function_exists('omoDecisionCanSaveEmptyConsultationProposalList')) {
-    function omoDecisionCanSaveEmptyConsultationProposalList($allowConsultationProposals, $consultationStartAt, $consultationEndAt)
-    {
-        if (empty($allowConsultationProposals)) {
-            return false;
-        }
-
-        if (
-            (!($consultationStartAt instanceof \DateTimeInterface) && trim((string)$consultationStartAt) === '')
-            || (!($consultationEndAt instanceof \DateTimeInterface) && trim((string)$consultationEndAt) === '')
-        ) {
-            return false;
-        }
-
-        try {
-            $consultationStart = $consultationStartAt instanceof \DateTimeInterface
-                ? $consultationStartAt
-                : new \DateTimeImmutable(trim((string)$consultationStartAt));
-            $consultationEnd = $consultationEndAt instanceof \DateTimeInterface
-                ? $consultationEndAt
-                : new \DateTimeImmutable(trim((string)$consultationEndAt));
-        } catch (\Throwable $exception) {
-            return false;
-        }
-
-        return $consultationStart instanceof \DateTimeInterface
-            && $consultationEnd instanceof \DateTimeInterface
-            && $consultationStart < $consultationEnd;
-    }
-}
-
 if (!function_exists('omoDecisionResponseIsAnonymous')) {
     function omoDecisionResponseIsAnonymous($response, $methodKey)
     {

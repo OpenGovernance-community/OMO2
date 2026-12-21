@@ -149,6 +149,15 @@ try {
             $groupPayload['postData']['group_action'] = 'create';
         }
         $groupPayload['postData']['status'] = $executionIndex === $lastExecutionIndex ? $desiredStatus : $originalStatus;
+        // A due evaluation would lock the remaining blocks when their context is reloaded.
+        if (!$accessLocked && $executionIndex !== $lastExecutionIndex) {
+            // A removed consultation must not be validated against its previous active status.
+            if ($originalStatus === DecisionProcess::STATUS_CONSULTATION && empty($groupPayload['postData']['consultation_start_at'])) {
+                $groupPayload['postData']['status'] = DecisionProcess::STATUS_DRAFT;
+            }
+            $groupPayload['postData']['evaluation_start_at'] = '';
+            $groupPayload['postData']['evaluation_end_at'] = '';
+        }
         // Apply access changes once every question has passed its existing permission check.
         // An editor may narrow the scope and lose their own access in this save.
         unset($groupPayload['postData']['visibility_type'], $groupPayload['postData']['edit_visibility_type']);
@@ -173,6 +182,7 @@ try {
             throw new RuntimeException((string)$deleteResult['message']);
         }
     }
+    $missingProposals = $batchDecision->enforceProposalMinimum($originalStatus);
     $accessResult = $batchDecision->saveVisibilityRulesFromInput($accessInput, $accessLocked);
     if (empty($accessResult['status'])) {
         $failureCode = 400;
@@ -210,6 +220,6 @@ if ($batchDecision->load($decisionId, true)) {
 
 omoDecisionMultiSaveRespond(200, [
     'status' => true,
-    'message' => omoDecisionUiT('scrutin_enregistre'),
+    'message' => omoDecisionUiT($missingProposals ? 'scrutin_en_preparation_propositions' : 'scrutin_enregistre'),
     'results' => $results,
 ]);

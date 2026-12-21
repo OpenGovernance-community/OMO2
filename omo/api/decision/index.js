@@ -1692,12 +1692,17 @@ function appendDetailedActionMenuButton(card, item) {
 }
 
 function buildParticipationIndicatorHtml(item) {
+    let warningHtml = '';
+    if (item && item.evaluationWarning) {
+        const warning = escapeHtml(item.evaluationWarning);
+        warningHtml = '<span class="generic-badge generic-badge--warning" role="img" aria-label="' + warning + '" title="' + warning + '">⚠</span>';
+    }
     const state = String(item && item.participationIndicator || '');
     const label = String(item && item.participationIndicatorLabel || '');
     if (['elaboration', 'pending', 'submitted'].indexOf(state) === -1 || label === '') {
-        return '';
+        return warningHtml;
     }
-    return '<span class="choice-participation-indicator choice-participation-indicator--' + state
+    return warningHtml + '<span class="choice-participation-indicator choice-participation-indicator--' + state
         + '" role="img" aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '"></span>';
 }
 
@@ -2688,6 +2693,9 @@ omoDecisionRegisterGlobalListener(window, 'resize', function () {
 });
 
 omoDecisionRegisterGlobalListener(window, 'resize', syncStatusTabsOverflow);
+omoDecisionRegisterGlobalListener(window, 'omo-decision-response-saved', function () {
+    omoDecisionRefreshIndex({ silent: true });
+});
 omoDecisionRegisterGlobalListener(window, 'omo-decision-moved', function () {
     omoDecisionRefreshIndex({ silent: false });
 });

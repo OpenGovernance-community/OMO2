@@ -4,7 +4,7 @@
     const fieldNames = new Set([
         'choice_mode', 'max_choices', 'is_anonymous', 'allow_anonymous_votes',
         'allow_consultation_proposals', 'allow_proposal_discussions',
-        'randomize_proposal_order', 'one_proposal_at_a_time',
+        'allow_negative_majority', 'randomize_proposal_order', 'one_proposal_at_a_time',
         'proposal_content_title', 'proposal_content_description', 'proposal_content_url', 'proposal_content_date',
         'vote_weight_enabled', 'vote_weight_question', 'vote_weight_options_json', 'mention_customization_enabled'
     ]);

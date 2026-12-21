@@ -11,12 +11,6 @@ if (!function_exists('omoDecisionConsentImportBlock')) {
     function omoDecisionConsentImportBlock(DecisionProcess $decision, DecisionGroup $group, array $processBlueprint, array $blockBlueprint, $isPrimaryGroup = false)
     {
         $proposals = is_array($blockBlueprint['proposals'] ?? null) ? $blockBlueprint['proposals'] : [];
-        if (count($proposals) < 1) {
-            return [
-                'status' => false,
-                'message' => omoDecisionUiT('le_consentement_importe_au_moins_une_proposition_par_bloc'),
-            ];
-        }
 
         $config = omoDecisionConsentBuildConfig($blockBlueprint['method_config'] ?? []);
         $parameters = omoDecisionConsentMergeConfigIntoParameters([], [

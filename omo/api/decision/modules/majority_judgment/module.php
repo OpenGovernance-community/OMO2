@@ -37,7 +37,7 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleGetSourceLang')) {
             'decisions.majority_judgment.field.evaluation_start' => ['text' => 'Début du vote', 'context' => 'Label for the evaluation start field.'],
             'decisions.majority_judgment.field.evaluation_end' => ['text' => 'Clôture du vote', 'context' => 'Label for the evaluation end field.'],
             'decisions.majority_judgment.field.proposals' => ['text' => 'Propositions', 'context' => 'Label for the proposals list.'],
-            'decisions.majority_judgment.field.proposals_hint' => ['text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Au moins deux propositions sont nécessaires, sauf si les propositions sont autorisées pendant une période de consultation.', 'context' => 'Hint under the proposals list.'],
+            'decisions.majority_judgment.field.proposals_hint' => ['text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Vous pouvez enregistrer un brouillon sans proposition. Une proposition par bloc suffit pour passer en évaluation. En attendant, une phase d’élaboration en cours ou à venir peut permettre aux participants d’en ajouter.', 'context' => 'Hint under the proposals list.'],
             'decisions.majority_judgment.field.proposals_add' => ['text' => 'Ajouter une proposition', 'context' => 'Button label to append a new proposal field.'],
             'decisions.majority_judgment.field.proposals_remove' => ['text' => 'Supprimer', 'context' => 'Button label to remove a proposal field.'],
             'decisions.majority_judgment.field.proposals_reorder' => ['text' => 'Réordonner', 'context' => 'Aria label for the proposal drag handle.'],
@@ -76,6 +76,12 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleGetSourceLang')) {
             'decisions.majority_judgment.field.your_scores' => ['text' => 'Vos mentions', 'context' => 'Legend for the participant scoring fieldset.'],
             'decisions.majority_judgment.field.current_response' => ['text' => 'Vote enregistré', 'context' => 'Label shown when a previous response exists.'],
             'decisions.majority_judgment.field.total_votes' => ['text' => 'Votes enregistrés', 'context' => 'Label for the total number of submitted votes.'],
+            'decisions.majority_judgment.allow_negative' => ['text' => 'Valider même en cas de mention négative (solution la moins pire)', 'context' => 'Explicit exception to the positive majority requirement for a binding decision.'],
+            'decisions.majority_judgment.validation' => ['text' => 'Règle de validation', 'context' => 'Majority judgment decision rule.'],
+            'decisions.majority_judgment.tie' => ['text' => 'En tête à égalité', 'context' => 'No unique winning proposal.'],
+            'decisions.majority_judgment.no_grade' => ['text' => 'Proposition non retenue faute de mention exprimée.', 'context' => 'No counted grade.'],
+            'decisions.majority_judgment.accepted' => ['text' => 'Proposition retenue', 'context' => 'Unique majority judgment winner.'],
+            'decisions.majority_judgment.not_accepted' => ['text' => 'Proposition non retenue faute de mention majoritaire positive.', 'context' => 'Proposal with no positive majority grade.'],
             'decisions.majority_judgment.field.majority_mention' => ['text' => 'Mention majoritaire', 'context' => 'Label for the majority mention of one proposal.'],
             'decisions.majority_judgment.field.proposal_votes' => ['text' => 'Mentions reçues', 'context' => 'Label for the number of received mentions.'],
             'decisions.majority_judgment.field.counted_mentions' => ['text' => 'Mentions prises en compte', 'context' => 'Label for the number of mentions counted in the majority judgment ranking.'],
@@ -197,12 +203,7 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
             }
         }
 
-        if (count($proposalItems) === 0) {
-            $proposalItems = [
-                ['title' => '', 'description' => null, 'info_url' => null],
-                ['title' => '', 'description' => null, 'info_url' => null],
-            ];
-        } elseif (count($proposalItems) === 1) {
+        if (!$proposalItems) {
             $proposalItems[] = ['title' => '', 'description' => null, 'info_url' => null];
         }
         if ($isDuplicate) {
@@ -226,6 +227,7 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
         $participantResponsesEditable = !($settingsDecision instanceof DecisionProcess)
             || $settingsDecision->areParticipantResponsesEditable();
         $showLiveResults = $participantIntermediateResultsAccess;
+        $allowNegativeMajority = !empty($config['allow_negative_majority']);
         $randomizeProposalOrder = !empty($config['randomize_proposal_order']);
         $oneProposalAtATime = !empty($config['one_proposal_at_a_time']);
         $proposalContent = omoDecisionNormalizeProposalContent($config['proposal_content'] ?? null);
@@ -325,6 +327,8 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
             }
         }
         $proposalStats = omoDecisionMajorityJudgmentBuildStats($proposalObjects, $submittedResponses, $config, $voteWeightEnabled);
+        if ($resultsMode) $context['majorityJudgmentStats'] = $proposalStats;
+        $leaderCount = count(array_filter(array_column($proposalStats, 'is_leading')));
         $proposalStatsUnweighted = $voteWeightEnabled
             ? omoDecisionMajorityJudgmentBuildStats($proposalObjects, $submittedResponses, $config, false)
             : $proposalStats;
@@ -570,6 +574,7 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
                             <span><?= $escape(t('decisions.edit.participant_responses_editable', [], $lang, $sourceLang)) ?></span>
                         </label>
                         <?php endif; ?>
+                        <input type="hidden" name="allow_negative_majority" value="<?= $allowNegativeMajority ? '1' : '' ?>">
                         <input type="hidden" name="randomize_proposal_order" value="<?= $randomizeProposalOrder ? '1' : '' ?>" data-omo-decision-mj-hidden-random-order>
                         <input type="hidden" name="one_proposal_at_a_time" value="<?= $oneProposalAtATime ? '1' : '' ?>" data-omo-decision-mj-hidden-one-proposal-at-a-time>
                         <?= omoDecisionRenderProposalContentSettings($proposalContent, $lang, $sourceLang, $escape, $canEditStructure, 'hidden') ?>
@@ -607,6 +612,10 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
                                         <div class="omo-decision-settings-overview__items">
                                             <span class="omo-decision-majority-judgment__readonly-stat"><strong><?= $escape(t('decisions.edit.proposal_content.summary_label', [], $lang, $sourceLang)) ?></strong><span data-omo-decision-mj-proposal-content-summary data-title-label="<?= $escape(t('decisions.edit.proposal_content.title_field', [], $lang, $sourceLang)) ?>" data-description-label="<?= $escape(t('decisions.edit.proposal_content.description_field', [], $lang, $sourceLang)) ?>" data-url-label="<?= $escape(t('decisions.edit.proposal_content.url_field', [], $lang, $sourceLang)) ?>" data-date-label="<?= $escape(t('decisions.edit.proposal_content.date_field', [], $lang, $sourceLang)) ?>"><?= $escape($proposalContentSummary) ?></span></span>
                                             <span class="omo-decision-majority-judgment__readonly-stat"><strong><?= $escape(t('decisions.majority_judgment.field.scale', [], $lang, $sourceLang)) ?></strong><span data-omo-decision-mj-scale-summary><?= $escape($settingsScaleSummary) ?></span></span>
+                                            <span class="omo-decision-majority-judgment__readonly-stat" data-omo-decision-mj-negative-summary<?= $decisionType === DecisionProcess::TYPE_DECISION ? '' : ' hidden' ?>>
+                                                <strong><?= $escape(t('decisions.majority_judgment.allow_negative', [], $lang, $sourceLang)) ?></strong>
+                                                <span><?= $escape(t($allowNegativeMajority ? 'decisions.majority_judgment.option.common.yes' : 'decisions.majority_judgment.option.common.no', [], $lang, $sourceLang)) ?></span>
+                                            </span>
                                             <span class="omo-decision-majority-judgment__readonly-stat"><strong><?= $escape(t('decisions.edit.block_settings.vote_weighting', [], $lang, $sourceLang)) ?></strong><span data-omo-decision-mj-vote-weight-summary data-yes-label="<?= $escape(t('decisions.edit.block_settings.vote_weighting_summary_yes', [], $lang, $sourceLang)) ?>" data-no-label="<?= $escape(t('decisions.edit.block_settings.vote_weighting_summary_no', [], $lang, $sourceLang)) ?>"><?= $escape($voteWeightSummaryText) ?></span></span>
                                         </div>
                                     </section>
@@ -643,6 +652,10 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
                                             <input type="checkbox" data-omo-decision-mj-popup-mention-customization <?= $mentionCustomizationEnabled ? 'checked' : '' ?> <?= $canEditStructure ? '' : 'disabled' ?>>
                                             <span><?= $escape(t('decisions.majority_judgment.field.scale_customize', [], $lang, $sourceLang)) ?></span>
                                         </span>
+                                    </label>
+                                    <label class="generic-form-checkbox" data-omo-decision-mj-negative-option<?= $decisionType === DecisionProcess::TYPE_DECISION ? '' : ' hidden' ?>>
+                                        <input type="checkbox" data-omo-decision-mj-popup-negative <?= $allowNegativeMajority ? 'checked' : '' ?> <?= $canEditStructure ? '' : 'disabled' ?>>
+                                        <span><?= $escape(t('decisions.majority_judgment.allow_negative', [], $lang, $sourceLang)) ?></span>
                                     </label>
                                     <div class="omo-decision-majority-judgment-popup__mention-settings" data-omo-decision-mj-popup-mention-settings<?= $mentionCustomizationEnabled ? '' : ' hidden' ?>>
                                     <div class="omo-decision-majority-judgment-popup__mention-list">
@@ -869,6 +882,9 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
                 <div class="omo-decision-majority-judgment__summary-grid generic-form-grid generic-form-grid--compact">
                     <?= omoDecisionModuleRenderReadonlyMeta(t('decisions.majority_judgment.field.status', [], $lang, $sourceLang), t('decisions.majority_judgment.option.status.' . $status, [], $lang, $sourceLang), $escape, 'omo-decision-majority-judgment__meta-card') ?>
                     <?= omoDecisionModuleRenderReadonlyMeta(t('decisions.majority_judgment.field.type', [], $lang, $sourceLang), $decisionType === DecisionProcess::TYPE_CONSULTATION ? t('decisions.majority_judgment.option.type.consultation', [], $lang, $sourceLang) : t('decisions.majority_judgment.option.type.decision', [], $lang, $sourceLang), $escape, 'omo-decision-majority-judgment__meta-card') ?>
+                    <?php if ($decisionType === DecisionProcess::TYPE_DECISION): ?>
+                    <?= omoDecisionModuleRenderReadonlyMeta(t('decisions.majority_judgment.validation', [], $lang, $sourceLang), omoDecisionUiT($allowNegativeMajority ? 'mj_negative_allowed' : 'mj_positive_required'), $escape, 'omo-decision-majority-judgment__meta-card') ?>
+                    <?php endif; ?>
                     <?php if (!$isConsultationPhase): ?>
                     <?= omoDecisionModuleRenderReadonlyMeta(t('decisions.majority_judgment.field.scale', [], $lang, $sourceLang), $scaleSummary, $escape, 'omo-decision-majority-judgment__meta-card') ?>
                     <?php endif; ?>
@@ -1071,6 +1087,15 @@ if (!function_exists('omoDecisionMajorityJudgmentModuleRender')) {
                             </div>
 
                             <?php if ($resultsMode): ?>
+                            <?php if ($decisionType === DecisionProcess::TYPE_DECISION): ?>
+                                <?php if (!empty($stat['is_leading'])): ?>
+                                <strong><?= $escape(t($leaderCount === 1 ? 'decisions.majority_judgment.accepted' : 'decisions.majority_judgment.tie', [], $lang, $sourceLang)) ?></strong>
+                                <?php elseif ($stat['majority_score'] === null): ?>
+                                <strong><?= $escape(t('decisions.majority_judgment.no_grade', [], $lang, $sourceLang)) ?></strong>
+                                <?php elseif (!$allowNegativeMajority && empty($stat['has_positive_majority'])): ?>
+                                <strong><?= $escape(t('decisions.majority_judgment.not_accepted', [], $lang, $sourceLang)) ?></strong>
+                                <?php endif; ?>
+                            <?php endif; ?>
                             <div class="omo-decision-majority-judgment__result-meta">
                                 <span class="omo-decision-majority-judgment__result-meta-label"><?= $escape(t('decisions.majority_judgment.field.counted_mentions', [], $lang, $sourceLang)) ?></span>
                                 <strong><?= $escape((string)($voteWeightEnabled ? $countedMentionsUnweighted : $countedMentionsWeightLabel)) ?></strong>

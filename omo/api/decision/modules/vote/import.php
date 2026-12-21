@@ -11,12 +11,6 @@ if (!function_exists('omoDecisionVoteImportBlock')) {
     function omoDecisionVoteImportBlock(DecisionProcess $decision, DecisionGroup $group, array $processBlueprint, array $blockBlueprint, $isPrimaryGroup = false)
     {
         $proposals = is_array($blockBlueprint['proposals'] ?? null) ? $blockBlueprint['proposals'] : [];
-        if (count($proposals) < 2) {
-            return [
-                'status' => false,
-                'message' => omoDecisionUiT('le_vote_simple_importe_au_moins_deux_propositions_par_bloc'),
-            ];
-        }
 
         $config = omoDecisionVoteBuildConfig($blockBlueprint['method_config'] ?? []);
         $parameters = omoDecisionVoteMergeConfigIntoParameters([], [

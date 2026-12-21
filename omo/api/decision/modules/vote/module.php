@@ -124,7 +124,7 @@ if (!function_exists('omoDecisionVoteModuleGetSourceLang')) {
                 'context' => 'Label for the proposals list.',
             ],
             'decisions.vote.field.proposals_hint' => [
-                'text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Au moins deux propositions sont nécessaires, sauf si les propositions sont autorisées pendant une période de consultation.',
+                'text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Vous pouvez enregistrer un brouillon sans proposition. Une proposition par bloc suffit pour passer en évaluation. En attendant, une phase d’élaboration en cours ou à venir peut permettre aux participants d’en ajouter.',
                 'context' => 'Hint under the proposals list.',
             ],
             'decisions.vote.field.proposals_add' => [
@@ -500,12 +500,7 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
             }
         }
 
-        if (count($proposalItems) === 0) {
-            $proposalItems = [
-                ['title' => '', 'description' => null, 'info_url' => null],
-                ['title' => '', 'description' => null, 'info_url' => null],
-            ];
-        } elseif (count($proposalItems) === 1) {
+        if (!$proposalItems) {
             $proposalItems[] = ['title' => '', 'description' => null, 'info_url' => null];
         }
         if ($isDuplicate) {

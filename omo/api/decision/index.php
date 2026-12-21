@@ -205,6 +205,7 @@ function omoDecisionsIndexResolvePrimaryActionLabel($status, $canManage, array $
 }
 
 $sourceLang = [
+    'decisions.index.evaluation_blocked' => ['text' => 'Évaluation bloquée. Au moins un bloc ne contient aucune proposition.', 'context' => 'Warning beside the status of a draft ballot with a start date.'],
     'decisions.index.action.close' => ['text' => 'Fermer', 'context' => 'Accessible label and tooltip for closing the decision editor drawer.'],
     'decisions.index.title' => [
         'text' => 'Décisions',
@@ -1243,6 +1244,9 @@ foreach ($decisionRows as $row) {
         'description' => trim((string)$decision->get('description')),
         'status' => $status,
         'statusLabel' => $statusLabels[$status] ?? ucfirst($status),
+        'evaluationWarning' => $canManage && $decision->getBlockedEvaluationGroups()
+            ? t('decisions.index.evaluation_blocked', [], $lang, $sourceLang)
+            : '',
         'participationIndicator' => $participationIndicator,
         'participationIndicatorLabel' => $participationIndicator !== ''
             ? t('decisions.index.participation.' . $participationIndicator, [], $lang, $sourceLang)

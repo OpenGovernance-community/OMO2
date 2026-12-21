@@ -35,7 +35,7 @@ if (!function_exists('omoDecisionConsentModuleGetSourceLang')) {
             'decisions.consent.field.evaluation_start' => ['text' => 'Début des prises de position', 'context' => 'Label for the evaluation start field.'],
             'decisions.consent.field.evaluation_end' => ['text' => 'Clôture des prises de position', 'context' => 'Label for the evaluation end field.'],
             'decisions.consent.field.proposals' => ['text' => 'Propositions', 'context' => 'Label for the proposals list.'],
-            'decisions.consent.field.proposals_hint' => ['text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Une proposition suffit.', 'context' => 'Hint under the proposals list.'],
+            'decisions.consent.field.proposals_hint' => ['text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Vous pouvez enregistrer un brouillon sans proposition. Une proposition par bloc suffit pour passer en évaluation. En attendant, une phase d’élaboration en cours ou à venir peut permettre aux participants d’en ajouter.', 'context' => 'Hint under the proposals list.'],
             'decisions.consent.field.proposals_add' => ['text' => 'Ajouter une proposition', 'context' => 'Button label to append a new proposal field.'],
             'decisions.consent.field.proposals_remove' => ['text' => 'Supprimer', 'context' => 'Button label to remove a proposal field.'],
             'decisions.consent.field.proposals_reorder' => ['text' => 'Réordonner', 'context' => 'Aria label for the proposal drag handle.'],

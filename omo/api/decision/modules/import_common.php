@@ -341,7 +341,7 @@ if (!function_exists('omoDecisionImportNormalizeStructuredData')) {
             if ($normalizedBlock['title'] === '') {
                 $normalizedBlock['title'] = 'Bloc ' . (string)($index + 1);
             }
-            if (count($normalizedBlock['proposals']) === 0) {
+            if (!$normalizedBlock['proposals'] && ($rawBlock['proposals'] ?? null) !== []) {
                 continue;
             }
             $blocks[] = $normalizedBlock;
