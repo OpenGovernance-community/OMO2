@@ -19,10 +19,15 @@ try {
     $items['own_tension'] = mcpFixture(\dbObject\Tension::class, [
         'IDorganization' => $oid, 'IDholon' => $items['root']->getId(), 'IDuser' => $uid,
         'title' => 'Own tension', 'description' => "Synthetic description\nSecond line <script>unsafe</script>", 'active' => 1,
+        'visibility_type' => 'self',
     ]);
     $items['other_tension'] = mcpFixture(\dbObject\Tension::class, [
         'IDorganization' => $oid, 'IDuser' => $items['other_author']->getId(),
         'title' => 'Other tension', 'description' => 'Another author in the same organization.', 'active' => 1,
+    ]);
+    $items['private_tension'] = mcpFixture(\dbObject\Tension::class, [
+        'IDorganization' => $oid, 'IDuser' => $items['other_author']->getId(), 'tension_type' => 'personal',
+        'title' => 'Private tension', 'description' => 'Private tension from another author.', 'active' => 1,
     ]);
     $items['foreign_tension'] = mcpFixture(\dbObject\Tension::class, [
         'IDorganization' => $items['other_org']->getId(), 'IDuser' => $uid,
@@ -30,7 +35,8 @@ try {
     ]);
     echo json_encode(['origin' => 'https://localtest.me', 'oid' => $oid,
         'otherOid' => (int)$items['other_org']->getId(), 'ownId' => (int)$items['own_tension']->getId(),
-        'otherId' => (int)$items['other_tension']->getId(), 'foreignId' => (int)$items['foreign_tension']->getId(), 'email' => $items['user']->get('email'),
+        'otherId' => (int)$items['other_tension']->getId(), 'privateId' => (int)$items['private_tension']->getId(),
+        'foreignId' => (int)$items['foreign_tension']->getId(), 'email' => $items['user']->get('email'),
         'password' => $items['password']]) . "\n";
     fflush(STDOUT);
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
@@ -39,5 +45,7 @@ try {
     $tensions = new \dbObject\ArrayTension();
     $tensions->loadForOrganization((int)$items['org']->getId(), true);
     foreach ($tensions as $tension) { $tension->delete(); }
+    $settings = \dbObject\TensionSettings::forOrganization((int)$items['org']->getId());
+    if ($settings->getId()) { $settings->delete(); }
     mcpCleanup($items);
 }

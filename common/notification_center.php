@@ -11,15 +11,20 @@ if (!function_exists('notificationCenterT')) {
             'notification.login.known' => ['text' => 'Connexion sur un appareil déjà identifié', 'context' => 'Personal notification for an explicit login on a recognized browser.'],
             'notification.login.body' => ['text' => 'Connexion à votre compte le {date} (Europe/Zurich). Adresse IP : {ip}. Navigateur : {browser}. Si vous ne reconnaissez pas cette connexion, vérifiez la sécurité de votre compte.', 'context' => 'Successful interactive login details; browser information is informational only.'],
             'notification.meeting.preference' => ['text' => 'Nouvelle réservation sur ma page de rendez-vous', 'context' => 'Personal booking notification preference.'],
+            'notification.meeting.rescheduled_preference' => ['text' => 'Changement d’horaire de mes rendez-vous', 'context' => 'Personal booking reschedule notification preference.'],
+            'notification.meeting.rescheduled_title' => ['text' => 'Rendez-vous déplacé', 'context' => 'Notification after a new appointment time is confirmed.'],
             'notification.meeting.title' => ['text' => 'Nouveau rendez-vous — {guest}', 'context' => 'Booking notification sent to the calendar owner.'],
             'notification.meeting.body' => ['text' => '{guest} ({email}) a réservé un rendez-vous le {date} à {time}, pour {duration} minutes (Europe/Zurich).', 'context' => 'Confirmed booking summary for the owner.'],
             'notification.meeting.reason' => ['text' => 'Motif : {reason}', 'context' => 'Reason provided by the visitor.'],
             'notification.meeting.method' => ['text' => 'Lieu ou moyen de rencontre : {method}', 'context' => 'Contact details for the booked appointment.'],
             'notification.member' => ['text' => 'Un membre', 'context' => 'Fallback when a notification actor cannot be identified.'],
-            'notification.pv.review_preference' => ['text' => 'Passage en relecture des PV auxquels j’ai assisté', 'context' => 'PV review notification preference.'],
-            'notification.pv.closed_preference' => ['text' => 'Clôture des PV auxquels je suis invité', 'context' => 'PV closure notification preference.'],
+            'notification.pv.review_preference' => ['text' => 'Passage en relecture des PV auxquels j’ai assisté, sans référence à mon compte', 'context' => 'PV review notification preference when the reader is not referenced.'],
+            'notification.pv.review_referenced_preference' => ['text' => 'Passage en relecture des PV auxquels je suis invité, avec des références à mon compte', 'context' => 'PV review notification preference for referenced invitees, including absent invitees.'],
+            'notification.pv.closed_preference' => ['text' => 'Validation des PV auxquels je suis invité, sans référence à mon compte', 'context' => 'PV validation notification preference when the reader is not referenced.'],
+            'notification.pv.closed_referenced_preference' => ['text' => 'Validation des PV auxquels je suis invité, avec des références à mon compte', 'context' => 'PV validation notification preference when the reader is referenced.'],
+            'notification.pv.references_body' => ['text' => 'Ce PV contient des références à votre compte.', 'context' => 'Additional information in a PV stage notification sent to a referenced reader.'],
             'notification.pv.review_title' => ['text' => 'PV en relecture - {title}', 'context' => 'PV review notification title.'],
-            'notification.pv.review_body' => ['text' => 'Le PV "{title}" est disponible pour relecture. Sa clôture automatique est prévue le {deadline}.', 'context' => 'Notification sent to people present at the meeting.'],
+            'notification.pv.review_body' => ['text' => 'Le PV "{title}" est disponible pour relecture. Sa clôture automatique est prévue le {deadline}.', 'context' => 'Notification sent to meeting attendees and referenced invitees.'],
             'notification.pv.closed_title' => ['text' => 'PV clôturé - {title}', 'context' => 'PV closure notification title.'],
             'notification.pv.closed_body' => ['text' => 'Le PV "{title}" est clôturé. Vous pouvez consulter sa version définitive.', 'context' => 'Notification sent to all invitees after manual closure.'],
             'notification.pv.closed_auto_body' => ['text' => 'Le délai de relecture du PV "{title}" est terminé. Le PV a été clôturé automatiquement et sa version définitive est disponible.', 'context' => 'Notification sent to all invitees after automatic closure.'],
@@ -98,8 +103,11 @@ if (!function_exists('notificationCenterEventCatalog')) {
             'user_login_new_device' => notificationCenterT('notification.login.new'),
             'user_login_known_device' => notificationCenterT('notification.login.known'),
             'meeting_booking_created' => notificationCenterT('notification.meeting.preference'),
+            'meeting_booking_rescheduled' => notificationCenterT('notification.meeting.rescheduled_preference'),
             'document_pv_review_started' => notificationCenterT('notification.pv.review_preference'),
+            'document_pv_review_started_referenced' => notificationCenterT('notification.pv.review_referenced_preference'),
             'document_pv_closed' => notificationCenterT('notification.pv.closed_preference'),
+            'document_pv_closed_referenced' => notificationCenterT('notification.pv.closed_referenced_preference'),
             'decision_proposal_owner' => 'Nouvelle proposition dans mes scrutins',
             'decision_proposal_participant' => 'Nouvelle proposition dans un scrutin auquel je participe',
             'decision_chat_proposal_owner' => 'Nouveau commentaire sur mes propositions',
@@ -127,8 +135,12 @@ if (!function_exists('notificationCenterEventGroupCatalog')) {
     function notificationCenterEventGroupCatalog()
     {
         return [
-            'personal' => ['applicationHash' => '', 'eventKeys' => ['user_login_new_device', 'user_login_known_device', 'meeting_booking_created']],
-            'documents' => ['applicationHash' => 'documents', 'eventKeys' => ['document_pv_review_started', 'document_pv_closed']],
+            'personal' => ['applicationHash' => '', 'eventKeys' => ['user_login_new_device', 'user_login_known_device',
+                'meeting_booking_created', 'meeting_booking_rescheduled']],
+            'documents' => ['applicationHash' => 'documents', 'eventKeys' => [
+                'document_pv_review_started_referenced', 'document_pv_review_started',
+                'document_pv_closed_referenced', 'document_pv_closed',
+            ]],
             'decisions' => [
                 'applicationHash' => 'decision',
                 'eventKeys' => [
@@ -208,8 +220,14 @@ if (!function_exists('notificationCenterDispatchPvStage')) {
         $title = notificationCenterT($review ? 'notification.pv.review_title' : 'notification.pv.closed_title', $variables);
         $body = notificationCenterT($review ? 'notification.pv.review_body'
             : (!empty($payload['automatic']) ? 'notification.pv.closed_auto_body' : 'notification.pv.closed_body'), $variables);
-        notificationCenterCreateForUsers($oid, $key, $payload['userIds'] ?? [], 'document-pv-stage-' . $item->getId(),
-            $title, $body, '/omo/o/' . $oid . '#documents-d' . $document->getId());
+        $userIds = array_map('intval', $payload['userIds'] ?? []);
+        $referencedUserIds = array_values(array_intersect($userIds, array_map('intval', $payload['referencedUserIds'] ?? [])));
+        foreach ([$key => array_values(array_diff($userIds, $referencedUserIds)), $key . '_referenced' => $referencedUserIds] as $eventKey => $recipients) {
+            if (!$recipients) continue;
+            $recipientBody = $eventKey === $key ? $body : $body . ' ' . notificationCenterT('notification.pv.references_body');
+            notificationCenterCreateForUsers($oid, $eventKey, $recipients, 'document-pv-stage-' . $item->getId(),
+                $title, $recipientBody, '/omo/o/' . $oid . '#documents-d' . $document->getId());
+        }
         foreach ($payload['guests'] ?? [] as $guest) {
             $email = $guest['email'];
             if (in_array($email, $payload['sentEmails'] ?? [], true)) continue;
@@ -405,7 +423,15 @@ function notificationCenterDispatchMeetingBooking(\dbObject\MeetingBooking $book
         $body .= "\n\n" . notificationCenterT('notification.meeting.method', ['method' => $method['value']]);
     }
     notificationCenterCreateForUsers(0, 'meeting_booking_created', [(int)$booking->get('IDuser')],
-        'meeting-booking:' . (int)$booking->getId(), notificationCenterT('notification.meeting.title', ['guest' => $guest]), $body, '/omo/#calendar');
+        'meeting-booking:' . (int)$booking->getId(), notificationCenterT('notification.meeting.title', ['guest' => $guest]), $body, $booking->managePath());
+}
+
+function notificationCenterDispatchMeetingReschedule(\dbObject\MeetingBooking $booking, string $body): void
+{
+    if (!\dbObject\Notification::isStorageAvailable()) { throw new RuntimeException('storage'); }
+    notificationCenterCreateForUsers(0, 'meeting_booking_rescheduled', [(int)$booking->get('IDuser'), (int)$booking->get('IDuser_guest')],
+        'meeting-booking:' . (int)$booking->getId() . ':schedule:' . (int)$booking->get('schedule_revision'),
+        notificationCenterT('notification.meeting.rescheduled_title'), $body, $booking->managePath());
 }
 
 if (!function_exists('notificationCenterDispatchEventInvitation')) {

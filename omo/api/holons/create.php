@@ -8,6 +8,8 @@ use dbObject\Organization;
 
 $holonCreateSourceLang = [
     'holon.edit_denied' => ['text' => "Vous n'avez pas les droits de modification du holon.", 'context' => 'Tooltip on locked holon name and full name fields'],
+    'cross_link.source' => ['text' => 'Représente', 'context' => 'Fixed source of a representation role.'],
+    'cross_link.properties' => ['text' => 'Les propriétés de l’espace représenté sont en lecture seule. Les compléments que vous ajoutez ici sont propres à ce lien transverse.', 'context' => 'Explain local additions on a cross-link.'],
     'property.type' => ['text' => 'Type de propriété', 'context' => 'Property permission type selector in the holon editor'],
     'property.edit_denied' => ['text' => "Vous n'avez pas les droits de modification.", 'context' => 'Tooltip and accessible description of the lock beside a read-only holon property name'],
     'property.define_denied' => ['text' => "Vous n'avez pas les droits pour définir cette propriété", 'context' => 'Message below Local value when a read-only holon property has no local value to display'],
@@ -119,8 +121,8 @@ $drawerTitle = (($editorData['mode'] ?? 'create') === 'edit') ? 'Modifier l’é
                                 </label>
 
                                 <label class="omo-holon-create__field generic-form-field"<?= !$canEditHolonFields ? ' hidden' : '' ?>>
-                                    <span class="generic-form-label"><?= htmlspecialchars(omoHolonsUiT('modele'), ENT_QUOTES, 'UTF-8') ?></span>
-                                    <select id="omo-holon-create-template" class="generic-form-control" required></select>
+                                    <span class="generic-form-label"><?= omoApiEscape($editorData['isCrossLink'] ? $holonCreateT('cross_link.source') : omoHolonsUiT('modele')) ?></span>
+                                    <select id="omo-holon-create-template" class="generic-form-control" <?= $editorData['isCrossLink'] ? 'disabled' : 'required' ?>></select>
                                 </label>
 
                                 <label class="omo-holon-create__field omo-holon-create__field--full generic-form-field generic-form-field--full">
@@ -137,7 +139,7 @@ $drawerTitle = (($editorData['mode'] ?? 'create') === 'edit') ? 'Modifier l’é
                                 <div class="generic-form-section__copy">
                                     <div class="omo-holon-create__section-title generic-title generic-title--medium"><?= htmlspecialchars(omoHolonsUiT('proprietes'), ENT_QUOTES, 'UTF-8') ?></div>
                                     <p class="omo-holon-create__section-description generic-description">
-                                        <?= htmlspecialchars(omoHolonsUiT('les_proprietes_heritees_du_modele_sont_affichees_ci_dessous'), ENT_QUOTES, 'UTF-8') ?>
+                                        <?= omoApiEscape($editorData['isCrossLink'] ? $holonCreateT('cross_link.properties') : omoHolonsUiT('les_proprietes_heritees_du_modele_sont_affichees_ci_dessous')) ?>
                                     </p>
                                 </div>
                             </div>
@@ -307,6 +309,7 @@ $drawerTitle = (($editorData['mode'] ?? 'create') === 'edit') ? 'Modifier l’é
 <script src="/common/assets/multiline-list-paste.js"></script>
 <script src="/common/assets/property-list-conversion.js"></script>
 <script src="/common/assets/property-types.js"></script>
+<script src="<?= commonAssetUrl('/common/assets/holon-template-options.js') ?>"></script>
 <script src="<?= commonAssetUrl('/common/assets/property-values.js') ?>"></script>
 <link rel="stylesheet" href="/common/permissions/editor.css?v=20260923-permission-align">
 <script src="/common/permissions/editor.js?v=20260930-member-admin"></script>

@@ -125,17 +125,11 @@ try {
         $lastDate = $now->modify('+365 days');
         if ($month < $now->modify('first day of this month')->setTime(0, 0) || $month > $lastDate
             || ($selectedDay && ($selectedDay < $now->setTime(0, 0) || $selectedDay > $lastDate))) { throw new RuntimeException('date_invalid'); }
-        [$availabilityStart, $availabilityEnd] = meetingCalendarQueryRange($month, $now,
+        $dayResults = meetingAvailableMonth($profile, $month, $now, $durationMinutes,
             (int)$profile->get('preparation_minutes'), (int)$profile->get('closing_minutes'));
-        $busy = meetingBusy($profile, $availabilityStart, $availabilityEnd);
-        for ($day = $month; $day < $month->modify('+1 month'); $day = $day->modify('+1 day')) {
-            $dayResults[$day->format('Y-m-d')] = $day > $lastDate ? ['state' => 'closed', 'slots' => []] : meetingDay($day, $profile->availabilityHours(), $busy, $now, $durationMinutes, (int)$profile->get('preparation_minutes'), (int)$profile->get('closing_minutes'));
-        }
         $selectedTime = $selectedTime ?? (string)($_GET['time'] ?? '');
         if ($selectedDay && $selectedTime !== '') {
-            foreach ($dayResults[$selectedDay->format('Y-m-d')]['slots'] as $slot) {
-                if ($slot['time'] === $selectedTime && $slot['bookable']) { $selectedSlot = $slot; }
-            }
+            $selectedSlot = meetingFindSlot($dayResults[$selectedDay->format('Y-m-d')], $selectedTime);
             if (!$selectedSlot) { throw new RuntimeException('slot_taken'); }
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') !== 'manual_identity') {
@@ -162,5 +156,4 @@ try {
     }
     $error = meetingT($key);
 }
-$monthKeys = [1 => 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 require __DIR__ . '/view.php';

@@ -1,5 +1,4 @@
 var omoUiText = window.omoUiText || function (key, fallback) { return fallback; };
-var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; };
         (function () {
             window.omoDecisionMajorityJudgmentInit = function (root) {
                 const scope = root instanceof Element ? root : document;
@@ -30,7 +29,6 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                         const proposalList = form.querySelector('[data-omo-decision-mj-proposal-list]');
                         const proposalAddButton = form.querySelector('[data-omo-decision-mj-proposal-add]');
                         const settingsOpenButton = form.querySelector('[data-omo-decision-mj-settings-open]');
-                        const invitationOpenButton = form.querySelector('[data-omo-decision-invitations-open]');
                         const invitationSendOpenButton = form.querySelector('[data-omo-decision-invitations-send-open]');
                         const settingsTemplate = form.querySelector('[data-omo-decision-mj-settings-template]');
                         const hiddenAnonymousInput = form.querySelector('[data-omo-decision-mj-hidden-anonymous]');
@@ -38,6 +36,10 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                         const hiddenConsultationInput = form.querySelector('[data-omo-decision-mj-hidden-consultation-proposals]');
                         const hiddenProposalDiscussionsInput = form.querySelector('[data-omo-decision-mj-hidden-proposal-discussions]');
                         const hiddenLiveResultsInput = form.querySelector('[data-omo-decision-mj-hidden-live-results]');
+                        const decisionType = form.elements.namedItem('decision_type');
+                        const negativeInput = form.elements.namedItem('allow_negative_majority');
+                        const negativeSummary = form.querySelector('[data-omo-decision-mj-negative-summary]');
+                        const isBinding = () => decisionType && decisionType.value === 'decision';
                         const hiddenRandomOrderInput = form.querySelector('[data-omo-decision-mj-hidden-random-order]');
                         const hiddenOneProposalAtATimeInput = form.querySelector('[data-omo-decision-mj-hidden-one-proposal-at-a-time]');
                         const hiddenProposalContentTitleInput = form.querySelector('[data-omo-decision-proposal-content-hidden-title]');
@@ -276,6 +278,11 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                                         ? String(liveResultsSummary.getAttribute('data-anonymous-label') || yesLabel)
                                     : String(liveResultsSummary.getAttribute('data-named-label') || yesLabel));
                             }
+                            if (negativeInput && !isBinding()) negativeInput.value = '';
+                            if (negativeSummary) {
+                                negativeSummary.hidden = !isBinding();
+                                negativeSummary.querySelector('span').textContent = negativeInput?.value ? yesLabel : noLabel;
+                            }
                             if (randomOrderSummary) {
                                 randomOrderSummary.textContent = hiddenRandomOrderInput && hiddenRandomOrderInput.value ? yesLabel : noLabel;
                             }
@@ -301,31 +308,6 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                             if (voteWeightSummary) {
                                 voteWeightSummary.textContent = buildVoteWeightSummaryText();
                             }
-                        };
-
-                        const openInvitationModal = function () {
-                            if (!invitationOpenButton || typeof window.commonTopbarOpenModal !== 'function') {
-                                return;
-                            }
-
-                            let invitationUrl = String(invitationOpenButton.getAttribute('data-omo-decision-invitations-url') || '');
-                            if (invitationUrl === '') {
-                                return;
-                            }
-                            if (invitationOpenButton.getAttribute('data-omo-decision-invitations-draft') === '1' && form.id !== '') {
-                                window.omoDecisionInvitationDraftTargetForm = form;
-                                const draftUrl = new URL(invitationUrl, window.location.origin);
-                                draftUrl.searchParams.set('draft_form_id', form.id);
-                                invitationUrl = draftUrl.toString();
-                            }
-
-                            const invitationTitle = String(
-                                invitationOpenButton.getAttribute('data-omo-decision-invitations-title')
-                                || invitationOpenButton.textContent
-                                || 'Inviter des participants'
-                            );
-
-                            window.commonTopbarOpenModal(invitationTitle, invitationUrl, 'fetch');
                         };
 
                         const openInvitationSendModal = function () {
@@ -429,6 +411,11 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                             }
                             popupConsultation.checked = !!(hiddenConsultationInput && hiddenConsultationInput.value);
                             popupProposalDiscussions.checked = !!(hiddenProposalDiscussionsInput && hiddenProposalDiscussionsInput.value);
+                            const popupNegative = modalBody.querySelector('[data-omo-decision-mj-popup-negative]');
+                            if (popupNegative) {
+                                popupNegative.closest('[data-omo-decision-mj-negative-option]').hidden = !isBinding();
+                                popupNegative.checked = isBinding() && !!negativeInput?.value;
+                            }
                             popupRandomOrder.checked = !!(hiddenRandomOrderInput && hiddenRandomOrderInput.value);
                             popupOneProposalAtATime.checked = !!(hiddenOneProposalAtATimeInput && hiddenOneProposalAtATimeInput.value);
                             popupProposalContentTitle.checked = !!(hiddenProposalContentTitleInput && hiddenProposalContentTitleInput.value);
@@ -494,6 +481,9 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                                             }
                                         });
                                     });
+                                }
+                                if (negativeInput && popupNegative) {
+                                    negativeInput.value = isBinding() && popupNegative.checked ? '1' : '';
                                 }
                                 if (hiddenRandomOrderInput) {
                                     hiddenRandomOrderInput.value = popupRandomOrder.checked ? '1' : '';
@@ -612,7 +602,6 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                             const titleInput = card.querySelector('input[name="proposals[]"]');
                             const descriptionInput = card.querySelector('[data-omo-decision-mj-proposal-description]');
                             const descriptionEditor = card.querySelector('[data-omo-decision-mj-proposal-description-editor]');
-                            const infoUrlInput = card.querySelector('[data-omo-decision-mj-proposal-info-url]');
 
                             if (payload.proposalContent && !payload.proposalContent.title && titleInput) {
                                 titleInput.type = 'hidden';
@@ -622,9 +611,6 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                                     value: descriptionInput ? String(descriptionInput.value || '') : '',
                                     disabled: payload.proposalEditable !== true,
                                 });
-                            }
-                            if (payload.proposalContent && !payload.proposalContent.url && detailsButton) {
-                                detailsButton.remove();
                             }
 
                             if (menuToggle && menuPanel) {
@@ -646,76 +632,8 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                             if (detailsButton) {
                                 detailsButton.addEventListener('click', function () {
                                     closeProposalMenus();
-                                    if (detailsButton.disabled || typeof window.commonTopbarOpenModal !== 'function') {
-                                        return;
-                                    }
-
-                                    const proposalLabelNode = card.querySelector('[data-omo-decision-mj-proposal-label]');
-                                    const modalTitle = proposalLabelNode
-                                        ? String(proposalLabelNode.textContent || '').trim()
-                                        : String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : "Détails");
-                                    const proposalContent = payload.proposalContent || {title: true, description: true};
-                                    const descriptionDetailsField = proposalContent.title && proposalContent.description
-                                        ? '  <label style="display:grid;gap:6px;">'
-                                            + '    <span class="generic-form-label">' + String(payload.texts && payload.texts.proposalDescriptionLabel ? payload.texts.proposalDescriptionLabel : 'Description') + '</span>'
-                                            + '    <div data-omo-proposal-html-field><div class="omo-proposal-html-editor" data-omo-proposal-html-editor data-omo-decision-mj-proposal-modal-description></div><textarea hidden aria-hidden="true" data-omo-proposal-html-value></textarea></div>'
-                                            + '  </label>'
-                                        : '';
-                                    const modalHtml = ''
-                                        + '<div class="generic-section generic-section--stack" style="display:grid;gap:12px;">'
-                                        + descriptionDetailsField
-                                        + '  <label style="display:grid;gap:6px;">'
-                                        + '    <span class="generic-form-label">' + String(payload.texts && payload.texts.proposalInfoUrlLabel ? payload.texts.proposalInfoUrlLabel : 'URL') + '</span>'
-                                        + '    <input type="url" class="generic-form-control generic-form-control--compact" data-omo-decision-mj-proposal-modal-info-url placeholder="' + String(payload.texts && payload.texts.proposalInfoUrlPlaceholder ? payload.texts.proposalInfoUrlPlaceholder : 'https://...') + '">'
-                                        + '  </label>'
-                                        + '  <div style="display:flex;justify-content:flex-end;gap:8px;">'
-                                        + ("    <button type=\"button\" class=\"generic-action-button generic-action-button--secondary\" data-omo-decision-mj-proposal-modal-cancel>" + omoUiHtml("fermer", "Fermer") + "</button>")
-                                        + '    <button type="button" class="generic-action-button generic-action-button--main" data-omo-decision-mj-proposal-modal-apply>' + String(payload.texts && payload.texts.proposalApply ? payload.texts.proposalApply : 'Enregistrer') + '</button>'
-                                        + '  </div>'
-                                        + '</div>';
-
-                                    window.commonTopbarOpenModal(modalTitle || omoUiText("details", "Détails"), modalHtml, 'html');
-                                    const modalBody = document.getElementById('commonTopbarModalBody');
-                                    if (!modalBody) {
-                                        return;
-                                    }
-
-                                    const modalDescription = modalBody.querySelector('[data-omo-decision-mj-proposal-modal-description]');
-                                    const modalInfoUrl = modalBody.querySelector('[data-omo-decision-mj-proposal-modal-info-url]');
-                                    const modalCancel = modalBody.querySelector('[data-omo-decision-mj-proposal-modal-cancel]');
-                                    const modalApply = modalBody.querySelector('[data-omo-decision-mj-proposal-modal-apply]');
-                                    if (modalDescription && window.omoProposalHtml && typeof window.omoProposalHtml.mount === 'function') {
-                                        window.omoProposalHtml.mount(modalDescription, {value: descriptionInput ? String(descriptionInput.value || '') : ''});
-                                    }
-                                    if (modalDescription) {
-                                        modalDescription.setAttribute('data-omo-proposal-html-initial', descriptionInput ? String(descriptionInput.value || '') : '');
-                                    }
-                                    if (modalInfoUrl) {
-                                        modalInfoUrl.value = infoUrlInput ? String(infoUrlInput.value || '') : '';
-                                    }
-                                    if (modalCancel) {
-                                        modalCancel.addEventListener('click', function () {
-                                            if (typeof window.commonTopbarCloseModal === 'function') {
-                                                window.commonTopbarCloseModal();
-                                            }
-                                        });
-                                    }
-                                    if (modalApply) {
-                                        modalApply.addEventListener('click', function () {
-                                            if (descriptionInput && modalDescription && window.omoProposalHtml && typeof window.omoProposalHtml.getValue === 'function') {
-                                                descriptionInput.value = String(window.omoProposalHtml.getValue(modalDescription) || '').trim();
-                                            }
-                                            if (infoUrlInput && modalInfoUrl) {
-                                                infoUrlInput.value = String(modalInfoUrl.value || '').trim();
-                                            }
-                                            if (typeof window.commonTopbarCloseModal === 'function') {
-                                                window.commonTopbarCloseModal();
-                                            }
-                                            if (titleInput) {
-                                                titleInput.focus();
-                                            }
-                                        });
-                                    }
+                                    const label = card.querySelector('[data-omo-decision-mj-proposal-label]');
+                                    window.omoProposalHtml?.openDecisionProposalDetails?.(card, label?.textContent.trim(), payload);
                                 });
                             }
 
@@ -723,7 +641,7 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                                 removeButton.addEventListener('click', function () {
                                     closeProposalMenus();
                                     card.parentNode.removeChild(card);
-                                    if (proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]').length < 2) {
+                                    if (proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]').length === 0) {
                                         proposalList.appendChild(createProposalCard(''));
                                     }
                                     refreshProposalLabels();
@@ -746,9 +664,9 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                             const proposalDescriptionField = !proposalContent.title && proposalContent.description
                                 ? '<div data-omo-proposal-html-field><div class="omo-proposal-html-editor" data-omo-proposal-html-editor data-omo-decision-mj-proposal-description-editor' + (payload.proposalEditable === true ? '' : ' data-omo-proposal-html-disabled="1"') + '></div><textarea hidden aria-hidden="true" name="proposal_descriptions[]" data-omo-proposal-html-value data-omo-decision-mj-proposal-description></textarea></div>'
                                 : '<textarea hidden aria-hidden="true" name="proposal_descriptions[]" data-omo-decision-mj-proposal-description></textarea>';
-                            const proposalDetailsButton = proposalContent.url
-                                ? '        <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-majority-judgment__proposal-menu-item" data-omo-decision-mj-proposal-settings role="menuitem">' + String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : "Détails") + '</button>'
-                                : '';
+                            const hideDetails = !window.omoProposalHtml?.hasDecisionProposalDetails?.(proposalContent, true);
+                            const proposalDetailsButton = '        <button type="button" class="generic-action-button generic-action-button--secondary omo-decision-majority-judgment__proposal-menu-item" data-omo-decision-mj-proposal-settings role="menuitem"'
+                                + (hideDetails ? ' hidden' : '') + '>' + String(payload.texts && payload.texts.proposalDetails ? payload.texts.proposalDetails : 'Détails') + '</button>';
                             card.innerHTML = ''
                                 + '<button type="button" class="omo-decision-majority-judgment__proposal-drag generic-drag-handle generic-drag-handle--stretch" data-omo-decision-mj-proposal-drag title="' + String(payload.texts && payload.texts.proposalReorder ? payload.texts.proposalReorder : "Réordonner") + '" aria-label="' + String(payload.texts && payload.texts.proposalReorder ? payload.texts.proposalReorder : "Réordonner") + '">&#8942;&#8942;</button>'
                                 + '<div class="omo-decision-majority-judgment__proposal-main">'
@@ -782,6 +700,7 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
 
                         Array.prototype.forEach.call(proposalList.querySelectorAll('[data-omo-decision-mj-proposal-card]'), bindProposalCard);
                         refreshProposalLabels();
+                        decisionType?.addEventListener('change', syncSettingsSummary);
                         syncSettingsSummary();
                         form.commonDecisionQuestionSettings = {
                             button: settingsOpenButton, editable: payload.proposalEditable === true,
@@ -796,10 +715,6 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
 
                         if (settingsOpenButton) {
                             settingsOpenButton.addEventListener('click', openSettingsModal);
-                        }
-
-                        if (invitationOpenButton) {
-                            invitationOpenButton.addEventListener('click', openInvitationModal);
                         }
 
                         if (invitationSendOpenButton) {
@@ -860,6 +775,7 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
                                     if (!result || !result.status) {
                                         throw new Error(result && result.message ? result.message : (payload.texts && payload.texts.error ? payload.texts.error : 'Erreur'));
                                     }
+                                    window.omoRefreshDecisionIndex?.({ silent: true });
                                     if (typeof window.commonDrawerMarkSaved === 'function') window.commonDrawerMarkSaved(form);
                                     setFeedback(result.message || (payload.texts && payload.texts.success ? payload.texts.success : ''), false);
                                     if (result.redirectUrl) {

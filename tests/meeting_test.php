@@ -283,6 +283,7 @@ try {
         CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]); // Local Docker certificate only.
     $http = static function (string $path, ?array $post = null) use ($curl) {
         curl_setopt($curl, CURLOPT_URL, 'https://localhost' . $path);
+        curl_setopt($curl, CURLOPT_HTTPHEADER, $post === null ? [] : ['Origin: https://localhost']);
         if ($post === null) { curl_setopt($curl, CURLOPT_HTTPGET, true); }
         else { curl_setopt($curl, CURLOPT_POST, true); curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($post)); }
         $body = curl_exec($curl);
@@ -334,6 +335,37 @@ try {
     $user->setStoredPhoto(''); meetingSave($user);
     [$code, $page] = $http($path . '?receipt=' . $draft['token']);
     meetingExpect(!str_contains($page, 'visitor@example.invalid'), 'Receipt is bound to visitor session');
+    [$code, $page] = $http($booking->managePath());
+    meetingExpect($code === 404 && !str_contains($page, 'name="revision"') && str_contains($page, '/meeting/manage.php?recover=1'),
+        'The account route denies an anonymous visitor and offers appointment recovery.');
+    [$code, $page] = $http($booking->managePath() . '&key=' . $draft['token']);
+    meetingExpect($code === 404 && !str_contains($page, 'name="revision"'), 'The ICS identifier cannot open the private page.');
+    $managePath = $booking->managePath(true);
+    [$code, $page] = $http($managePath . '&duration=30');
+    meetingExpect($code === 200 && str_contains($page, 'meeting-calendar__day') && str_contains($page, 'meeting-legend')
+        && str_contains($page, 'meeting-slot') && !str_contains($page, 'name="revision"') && !str_contains($page, '/meeting/manage.php?recover=1'),
+        'The previous email link shows the shared month, occupancy legend and original day’s replacement slots.');
+    preg_match('/<script type="application\/json" data-meeting-month-data>(.*?)<\/script>/s', $page, $managePayload);
+    $manageMonth = json_decode($managePayload[1], true, 512, JSON_THROW_ON_ERROR);
+    meetingExpect($manageMonth['durationSlots'] === 2 && $manageMonth['selectedDate'] === $draft['date'] && $manageMonth['path'] === $managePath,
+        'The monthly picker opens on the appointment date with a fixed duration and private navigation URL.');
+    [$code, $page] = $http($managePath . '&confirmed=1');
+    meetingExpect($code === 200 && str_contains($page, 'meeting-calendar__day') && !str_contains($page, 'meeting-success-mark'),
+        'A confirmation URL requires an actual confirmed schedule revision.');
+    $nextMonth = meetingDate($draft['date'], $zone)->modify('first day of next month')->format('Y-m');
+    [$code, $page] = $http($managePath . '&month=' . $nextMonth);
+    meetingExpect($code === 200 && str_contains($page, '"month":"' . $nextMonth . '"') && !str_contains($page, 'name="revision"'),
+        'A private link can browse another month before choosing a day.');
+    [$code, $page] = $http($managePath . '&date=' . $draft['date'] . '&time=' . $draft['time']);
+    meetingExpect($code === 200 && !str_contains($page, 'name="revision"'), 'The current start time cannot be confirmed as a change.');
+    [$code, $page] = $http($managePath . '&date=' . $draft['date'] . '&time=16:00');
+    meetingExpect($code === 200 && str_contains($page, '16:00 - 17:00') && str_contains($page, 'name="revision"')
+        && str_contains($page, meetingEscape(meetingT('reschedule_confirm'))), 'Only a valid replacement opens confirmation with the original duration.');
+    [$code, $page] = $http($booking->managePath(true), ['action' => 'reschedule']);
+    meetingExpect($code === 403, 'A private link still requires the form CSRF token to submit a change.');
+    [$code, $download] = $http($booking->managePath(true) . '&download=1');
+    meetingExpect($code === 200 && str_contains($download, 'BEGIN:VCALENDAR') && !str_contains($download, (string)$booking->get('manage_token')),
+        'The private page supplies a calendar file without distributing the management key.');
     [$code, $page] = $http($path . '?date=' . $draft['date'] . '&time=16:00&duration=60');
     meetingExpect($code === 200 && str_contains($page, 'name="reason"'), 'One-hour selection shows guest form');
     meetingExpect(!str_contains($page, 'Seules les disponibilites sont publiques') && str_contains($page, 'Powered by')
@@ -357,12 +389,12 @@ try {
     $confirmation = (static function () use ($booking, $profile, $zone, $path): string {
         $receipt = $booking; $draft = null; $selectedSlot = null; $csrf = 'fixture'; $error = '';
         $ownerName = 'fixture'; $ownerPhoto = ''; $now = new DateTimeImmutable('now', $zone);
-        $monthKeys = [1 => 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
         ob_start();
         require dirname(__DIR__) . '/meeting/view.php';
         return (string)ob_get_clean();
     })();
     meetingExpect(str_contains($confirmation, 'meeting-success-mark') && str_contains($confirmation, 'download=1')
+        && !str_contains($confirmation, '/meeting/manage.php?recover=1')
         && str_contains($confirmation, 'Test visitor'), 'Confirmation shows success, attendee and ICS action');
     $profile->set('meeting_methods', json_encode($methods)); meetingSave($profile);
     meetingExpect(meetingResolveMethod(MeetingProfile::forUser($uid), '', true) === $methods[0], 'Configured first method is the default public choice');

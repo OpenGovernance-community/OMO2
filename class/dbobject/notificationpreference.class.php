@@ -3,6 +3,11 @@ namespace dbObject;
 
 class NotificationPreference extends DbObject
 {
+    public const PV_REFERENCE_EVENT_BASES = [
+        'document_pv_review_started_referenced' => 'document_pv_review_started',
+        'document_pv_closed_referenced' => 'document_pv_closed',
+    ];
+
     public static function tableName()
     {
         return 'notification_preference';
@@ -49,6 +54,9 @@ class NotificationPreference extends DbObject
         }
 
         $item = self::findForScope($userId, $organizationId, $eventKey);
+        if (!$item && isset(self::PV_REFERENCE_EVENT_BASES[$eventKey])) {
+            $item = self::findForScope($userId, $organizationId, self::PV_REFERENCE_EVENT_BASES[$eventKey]);
+        }
         if (!$item) {
             return $defaults;
         }
@@ -125,7 +133,7 @@ class NotificationPreference extends DbObject
 
     public static function isPersonalEvent($eventKey): bool
     {
-        return in_array($eventKey, ['meeting_booking_created', 'user_login_new_device', 'user_login_known_device'], true);
+        return in_array($eventKey, ['meeting_booking_created', 'meeting_booking_rescheduled', 'user_login_new_device', 'user_login_known_device'], true);
     }
 
     private static function findForScope($userId, $organizationId, $eventKey): ?self

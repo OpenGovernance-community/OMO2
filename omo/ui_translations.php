@@ -64,7 +64,7 @@ function omoInterfaceUiSourceLang(): array
         'description' => ['text' => 'Description', 'context' => 'Interface label in api/tension_popup.php'],
         'annuler' => ['text' => 'Annuler', 'context' => 'Interface label in api/tension_popup.php'],
         'enregistrer' => ['text' => 'Enregistrer', 'context' => 'Interface label in api/tension_popup.php'],
-        'ex_roles_flous' => ['text' => 'Ex: rôles flous', 'context' => 'Interface label in api/tension_popup.php'],
+        'ex_roles_flous' => ['text' => 'Rôles flous', 'context' => 'Example of a short title in the tension form.'],
         'decrire_le_besoin_la_situation_ou_la_question_ouverte' => ['text' => 'Décrire le besoin, la situation ou la question ouverte.', 'context' => 'Interface label in api/tension_popup.php'],
         'connexion_requise_2' => ['text' => 'Connexion requise.', 'context' => 'Validation or action feedback in api/tension_save.php'],
         'impossible_d_enregistrer_la_tension' => ['text' => 'Impossible d’enregistrer la tension.', 'context' => 'Validation or action feedback in api/tension_save.php'],

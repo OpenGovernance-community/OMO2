@@ -124,7 +124,7 @@ if (!function_exists('omoDecisionVoteModuleGetSourceLang')) {
                 'context' => 'Label for the proposals list.',
             ],
             'decisions.vote.field.proposals_hint' => [
-                'text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Au moins deux propositions sont nécessaires, sauf si les propositions sont autorisées pendant une période de consultation.',
+                'text' => 'Ajoutez une proposition par ligne, puis réorganisez-les par glisser-déposer. Vous pouvez enregistrer un brouillon sans proposition. Une proposition par bloc suffit pour passer en évaluation. En attendant, une phase d’élaboration en cours ou à venir peut permettre aux participants d’en ajouter.',
                 'context' => 'Hint under the proposals list.',
             ],
             'decisions.vote.field.proposals_add' => [
@@ -500,12 +500,7 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
             }
         }
 
-        if (count($proposalItems) === 0) {
-            $proposalItems = [
-                ['title' => '', 'description' => null, 'info_url' => null],
-                ['title' => '', 'description' => null, 'info_url' => null],
-            ];
-        } elseif (count($proposalItems) === 1) {
+        if (!$proposalItems) {
             $proposalItems[] = ['title' => '', 'description' => null, 'info_url' => null];
         }
         if ($isDuplicate) {
@@ -535,7 +530,6 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
         $oneProposalAtATime = !$consultationOnly && !empty($voteConfig['one_proposal_at_a_time']);
         $proposalContent = omoDecisionNormalizeProposalContent($voteConfig['proposal_content'] ?? null);
         $proposalContentSummary = omoDecisionBuildProposalContentSummary($proposalContent, $lang, $sourceLang);
-        $proposalContentUrlEnabled = !empty($proposalContent['url']);
         $liveResultsAnonymous = $isAnonymous;
         $voteWeightEnabled = !empty($voteConfig['vote_weight_enabled']);
         $voteWeightQuestion = trim((string)($voteConfig['vote_weight_question'] ?? ''));
@@ -579,6 +573,7 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
         $isEditable = $isManageMode && !$resultsMode;
         $canEditStructure = $isEditable && !$coreLocked;
         $canEditProposals = $isEditable && !$coreLocked;
+        $hasProposalDetails = omoDecisionHasProposalDetails($proposalContent, $canEditProposals);
         $canEditStartDates = $isEditable && !$startDatesLocked;
         $canEnableNamedVote = !$isAnonymous
             || !($decision instanceof DecisionProcess)
@@ -1185,14 +1180,14 @@ if (!function_exists('omoDecisionVoteModuleRender')) {
                             aria-label="<?= $escape(t('decisions.vote.field.proposal_actions', [], $lang, $sourceLang)) ?>"
                                     >...</button>
                                     <div class="omo-decision-vote__proposal-menu-panel omo-decision-proposal-menu-panel generic-soft-panel" data-omo-decision-vote-proposal-menu-panel role="menu" hidden>
-                                        <?php if ($proposalContentUrlEnabled): ?><button
+                                        <button
                                             type="button"
                                             class="generic-action-button generic-action-button--secondary omo-decision-vote__proposal-menu-item"
                                             data-omo-decision-vote-proposal-settings
-                                            role="menuitem"
+                                            role="menuitem"<?= $hasProposalDetails ? '' : ' hidden' ?>
                                         >
                                             <?= $escape(t('decisions.vote.field.proposal_details', [], $lang, $sourceLang)) ?>
-                                        </button><?php endif; ?>
+                                        </button>
                                         <?php if ($canEditProposals): ?>
                                         <button
                                             type="button"

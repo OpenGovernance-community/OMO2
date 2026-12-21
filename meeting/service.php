@@ -128,7 +128,8 @@ function meetingResolveMethod(MeetingProfile $profile, $id, bool $useDefault = f
     throw new RuntimeException('method_invalid');
 }
 
-function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeImmutable $now, int $durationMinutes = 30, int $preparationMinutes = 0, int $closingMinutes = 0): array
+function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeImmutable $now, int $durationMinutes = 30,
+    int $preparationMinutes = 0, int $closingMinutes = 0, ?DateTimeInterface $originalStart = null): array
 {
     $durationMinutes = meetingValidateDuration($durationMinutes, MeetingProfile::MAX_DURATION_MINUTES);
     $preparationMinutes = MeetingProfile::validateBufferMinutes($preparationMinutes);
@@ -169,7 +170,7 @@ function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeI
     foreach ($slots as $index => &$slot) {
         $occupiedStart = $slot['start']->modify('-' . $preparationMinutes . ' minutes');
         $occupiedEnd = $slot['start']->modify('+' . ($durationMinutes + $closingMinutes) . ' minutes');
-        $slot['bookable'] = $occupiedStart > $now && !meetingOverlap($occupiedStart, $occupiedEnd, $busy);
+        $slot['bookable'] = $slot['start'] != $originalStart && $occupiedStart > $now && !meetingOverlap($occupiedStart, $occupiedEnd, $busy);
         $slot['booking_end'] = $slot['start']->modify('+' . $durationMinutes . ' minutes');
         for ($offset = 0; $offset < $requiredSlots; $offset++) {
             $next = $slots[$index + $offset] ?? null;
@@ -194,6 +195,14 @@ function meetingDay(DateTimeImmutable $day, array $hours, array $busy, DateTimeI
         'slots' => $slots, 'workingCount' => $workingCount, 'busySlotCount' => $busySlotCount];
 }
 
+function meetingFindSlot(array $dayResult, string $time): ?array
+{
+    foreach ($dayResult['slots'] as $slot) {
+        if ($slot['time'] === $time && $slot['bookable']) { return $slot; }
+    }
+    return null;
+}
+
 function meetingSave($object): void
 {
     $result = $object->save();
@@ -216,8 +225,35 @@ function meetingCalendarQueryRange(DateTimeImmutable $month, DateTimeImmutable $
         $month->modify('+1 month +' . $closing . ' minutes')];
 }
 
+function meetingAvailableMonth(MeetingProfile $profile, DateTimeImmutable $month, DateTimeImmutable $now, int $durationMinutes,
+    int $preparationMinutes, int $closingMinutes, ?MeetingBooking $booking = null): array
+{
+    [$start, $end] = meetingCalendarQueryRange($month, $now, $preparationMinutes, $closingMinutes);
+    // Keep navigation usable even when the cached calendars only cover part of the month.
+    $coverage = $booking ? [$start, $end] : null;
+    $busy = meetingBusy($profile, $start, $end, except: (string)($booking?->get('token') ?? ''), coverage: $coverage);
+    $hours = $booking ? $profile->hours() : $profile->availabilityHours();
+    $originalStart = $booking?->get('start_at');
+    $lastDate = $now->modify('+365 days');
+    $nextMonth = $month->modify('+1 month');
+    $today = $now->setTime(0, 0);
+    $days = [];
+    for ($day = $month; $day < $nextMonth; $day = $day->modify('+1 day')) {
+        $date = $day->format('Y-m-d');
+        if ($day > $lastDate) {
+            $days[$date] = ['state' => 'closed', 'slots' => []];
+        } elseif ($coverage && $day >= $today && ($day->modify('-' . $preparationMinutes . ' minutes') < $coverage[0]
+            || $day->modify('+1 day +' . $closingMinutes . ' minutes') > $coverage[1])) {
+            $days[$date] = ['state' => 'closed', 'label' => 'occupied', 'slots' => []];
+        } else {
+            $days[$date] = meetingDay($day, $hours, $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes, $originalStart);
+        }
+    }
+    return $days;
+}
+
 function meetingBusy(MeetingProfile $profile, DateTimeImmutable $start, DateTimeImmutable $end,
-    bool $live = false, string $except = '', ?callable $request = null): array
+    bool $live = false, string $except = '', ?callable $request = null, ?array &$coverage = null): array
 {
     $uid = (int)$profile->get('IDuser');
     $storageZone = new DateTimeZone(date_default_timezone_get());
@@ -261,12 +297,17 @@ function meetingBusy(MeetingProfile $profile, DateTimeImmutable $start, DateTime
         }
         if (!$live || $isIcs) {
             [$coveredStart, $coveredEnd] = ExternalCalendar::synchronizationRange($calendar->get('last_sync_at'));
-            if ($storageStart < $coveredStart || $storageEnd > $coveredEnd) { throw new RuntimeException('unavailable'); }
+            if ($coverage !== null) {
+                $coverage = [max($coverage[0], $coveredStart), min($coverage[1], $coveredEnd)];
+            } elseif ($storageStart < $coveredStart || $storageEnd > $coveredEnd) {
+                throw new RuntimeException('unavailable');
+            }
         }
     }
     $external = new ArrayExternalCalendarEvent();
     $external->loadActiveForUserDateRange($uid, $storageStart, $storageEnd);
     foreach ($external as $event) {
+        if ($except !== '' && str_starts_with((string)$event->get('source_key'), $except . '@omo2.org|')) { continue; }
         $isAvailability = isset($availabilityCalendarIds[(int)$event->get('IDexternalcalendar')]);
         if ($isAvailability || $event->get('is_busy')) {
             $endAt = DateTimeImmutable::createFromInterface($event->get('end_at'));
@@ -278,7 +319,7 @@ function meetingBusy(MeetingProfile $profile, DateTimeImmutable $start, DateTime
     return array_merge($busy, $availabilityCalendarIds ? ArrayExternalCalendarEvent::outsideAvailability($available, $start, $end) : []);
 }
 
-function meetingIcs(string $token, DateTimeImmutable $start, DateTimeImmutable $end, string $title, string $description, string $location = '', int $preparationMinutes = 0, int $closingMinutes = 0): string
+function meetingIcs(string $token, DateTimeImmutable $start, DateTimeImmutable $end, string $title, string $description, string $location = '', int $preparationMinutes = 0, int $closingMinutes = 0, int $sequence = 0): string
 {
     $utc = new DateTimeZone('UTC');
     $lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//OMO//Meeting//FR', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
@@ -286,10 +327,16 @@ function meetingIcs(string $token, DateTimeImmutable $start, DateTimeImmutable $
         'DTSTART:' . $start->setTimezone($utc)->format('Ymd\THis\Z'), 'DTEND:' . $end->setTimezone($utc)->format('Ymd\THis\Z'),
         'SUMMARY:' . commonCalendarEscapeIcsText($title), 'DESCRIPTION:' . commonCalendarEscapeIcsText($description)];
     if ($location !== '') { $lines[] = 'LOCATION:' . commonCalendarEscapeIcsText($location); }
+    if ($sequence > 0) { $lines[] = 'SEQUENCE:' . $sequence; }
     $lines[] = 'X-OMO-PREPARATION-MINUTES:' . MeetingProfile::validateBufferMinutes($preparationMinutes);
     $lines[] = 'X-OMO-CLOSING-MINUTES:' . MeetingProfile::validateBufferMinutes($closingMinutes);
     array_push($lines, ...commonCalendarIcsReminderLines($preparationMinutes, $title));
     array_push($lines, 'STATUS:CONFIRMED', 'TRANSP:OPAQUE', 'END:VEVENT', 'END:VCALENDAR');
+    return meetingFoldIcs($lines);
+}
+
+function meetingFoldIcs(array $lines): string
+{
     $folded = [];
     foreach ($lines as $line) {
         while (strlen($line) > 75) {
@@ -313,12 +360,26 @@ function meetingGuestIcs(MeetingBooking $booking): string
         $token = preg_replace('/@omo2\.org$/', '', $uid);
     }
     return meetingIcs($token, DateTimeImmutable::createFromInterface($booking->get('start_at')),
-        DateTimeImmutable::createFromInterface($booking->get('end_at')), $source['title'], $source['description'], $source['location']);
+        DateTimeImmutable::createFromInterface($booking->get('end_at')), $source['title'], $source['description'],
+        $source['location'], 0, 0, (int)$booking->get('schedule_revision'));
 }
 
-function meetingMail(MeetingBooking $booking): bool
+function meetingInvitationIcs(string $ics, string $organizer, string $attendee): string
 {
-    require_once dirname(__DIR__) . '/common/email_layout.php';
+    $calendarAddress = static function (string $address): string {
+        $at = strrpos($address, '@');
+        return 'mailto:' . str_replace('%2B', '+', rawurlencode(substr($address, 0, $at))) . substr($address, $at);
+    };
+    $properties = [
+        'ORGANIZER;CN=OMO:' . $calendarAddress($organizer),
+        'ATTENDEE;PARTSTAT=ACCEPTED;RSVP=FALSE:' . $calendarAddress($attendee),
+    ];
+    if (!str_contains($ics, "\r\nSEQUENCE:")) { $properties[] = 'SEQUENCE:0'; }
+    return str_replace("\r\nBEGIN:VEVENT\r\n", "\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n" . meetingFoldIcs($properties), $ics);
+}
+
+function meetingMailFrom(): array
+{
     $from = trim((string)($GLOBALS['mailUser'] ?? ''));
     // An unauthenticated SMTP relay (such as Mailpit) has no MAIL_USER.
     if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
@@ -326,24 +387,54 @@ function meetingMail(MeetingBooking $booking): bool
         $from = 'noreply@' . preg_replace('/:\d+$/', '', (string)$host);
         if (!filter_var($from, FILTER_VALIDATE_EMAIL)) { $from = 'noreply@localhost.invalid'; }
     }
+    return [$from, 'OMO'];
+}
+
+function meetingMail(MeetingBooking $booking, ?string $change = null): bool
+{
+    require_once dirname(__DIR__) . '/common/email_layout.php';
+    $from = meetingMailFrom();
+    $recipient = (string)$booking->get('guest_email');
     $ics = meetingGuestIcs($booking);
     $events = commonExternalCalendarParseEvents($ics);
     $title = $events[0]['title'] ?? meetingT('title');
     $start = DateTimeImmutable::createFromInterface($booking->get('start_at'))->setTimezone(new DateTimeZone('Europe/Zurich'));
+    $intro = $change ?? meetingT('mail_body', ['date' => $start->format('d.m.Y H:i'),
+        'duration' => (int)(($booking->get('end_at')->getTimestamp() - $booking->get('start_at')->getTimestamp()) / 60)]);
+    $details = [
+        meetingT('name') . ' : ' . (string)$booking->get('guest_name') . "\n" . meetingT('email') . ' : ' . $recipient,
+        meetingT('reason') . " :\n" . (string)$booking->get('reason'),
+    ];
+    if ($method = $booking->meetingMethod()) { $details[] = meetingT('method') . ' : ' . meetingMethodLabel($method); }
+
+    $manageUrl = '';
+    if ($booking->getId() && $booking->get('manage_token')) {
+        try { $manageUrl = commonSecurityUrl($booking->managePath(true)); }
+        catch (RuntimeException $exception) {
+            error_log('Meeting management link unavailable: ' . $exception->getMessage());
+        }
+    }
     $body = commonRenderMailLayout([
         'brand_name' => 'OMO',
-        'heading' => meetingT('confirmed'),
-        'intro_html' => commonMailTextToHtml(meetingT('mail_body', ['date' => $start->format('d.m.Y H:i'),
-            'duration' => (int)(($booking->get('end_at')->getTimestamp() - $booking->get('start_at')->getTimestamp()) / 60)])),
+        'heading' => meetingT($change === null ? 'confirmed' : 'reschedule_saved'),
+        'intro_html' => commonMailTextToHtml($intro),
         'body_html' => commonMailTextToHtml($title),
-        'details_html' => commonMailTextToHtml(
-            meetingT('name') . ' : ' . (string)$booking->get('guest_name') . "\n"
-            . meetingT('email') . ' : ' . (string)$booking->get('guest_email')
-        ) . commonMailTextToHtml(meetingT('reason') . " :\n" . (string)$booking->get('reason'))
-            . ($booking->meetingMethod() ? commonMailTextToHtml(meetingT('method') . ' : ' . meetingMethodLabel($booking->meetingMethod())) : ''),
+        'details_html' => commonMailTextToHtml(implode("\n\n", $details)),
+        'button_label' => meetingT('reschedule_action'),
+        'button_url' => $manageUrl,
     ]);
-    try { return myHTMLMail([$from, 'OMO'], $booking->get('guest_email'), $title, $body, null, null,
-        [['name' => 'rendez-vous.ics', 'type' => 'text/calendar; charset=UTF-8', 'content' => $ics]]); }
+    // External visitors receive the original invitation and its updates through email.
+    $invitation = (int)$booking->get('IDuser_guest') <= 0 && filter_var($recipient, FILTER_VALIDATE_EMAIL)
+        ? meetingInvitationIcs($ics, $from[0], $recipient) : null;
+    $plainText = $invitation === null ? null : trim(implode("\n\n", [$title, $intro, ...$details, $manageUrl]));
+    $subject = $change === null ? $title : meetingT('reschedule_mail_subject', ['title' => $title]);
+    $attachment = [
+        'name' => 'rendez-vous.ics',
+        // The mail has one scheduling part, with the same ICS available as a download.
+        'type' => $invitation === null ? 'text/calendar; charset=UTF-8' : 'application/octet-stream',
+        'content' => $invitation ?? $ics,
+    ];
+    try { return myHTMLMail($from, $recipient, $subject, $body, attachments: [$attachment], plainTextBody: $plainText, calendarRequest: $invitation); }
     catch (Throwable $exception) { error_log('Meeting confirmation email failed'); return false; }
 }
 
@@ -392,10 +483,8 @@ function meetingBook(int $userId, array $draft, ?callable $request = null, ?call
                 $closingMinutes = (int)($existing ? $booking->get('closing_minutes') : $profile->get('closing_minutes'));
                 $busy = meetingBusy($profile, $day->modify('-' . $preparationMinutes . ' minutes'),
                     $day->modify('+1 day +' . $closingMinutes . ' minutes'), true, $draft['token'], $request);
-                $slot = null;
-                foreach (meetingDay($day, $profile->availabilityHours(), $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes)['slots'] as $candidate) {
-                    if ($candidate['time'] === $draft['time'] && $candidate['bookable']) { $slot = $candidate; }
-                }
+                $dayResult = meetingDay($day, $profile->availabilityHours(), $busy, $now, $durationMinutes, $preparationMinutes, $closingMinutes);
+                $slot = meetingFindSlot($dayResult, $draft['time']);
                 if (!$slot) { throw new RuntimeException('slot_taken'); }
                 if (!$existing) {
                     $guestUserId = (int)($draft['guest_user_id'] ?? 0);
@@ -410,6 +499,7 @@ function meetingBook(int $userId, array $draft, ?callable $request = null, ?call
                             . ($method ? "\n\n" . meetingT('method') . ' : ' . meetingMethodLabel($method) : ''),
                         $method ? meetingMethodLabel($method) : '', $preparationMinutes, $closingMinutes);
                     foreach (['IDuser' => $userId, 'IDexternalcalendar' => $calendar->getId(), 'token' => $draft['token'],
+                        'manage_token' => bin2hex(random_bytes(32)), 'schedule_revision' => 0,
                         'IDuser_guest' => $guestUserId ?: null, 'IDexternalcalendar_guest' => $guestCalendar ? $guestCalendar->getId() : null,
                         'guest_calendar_status' => $guestCalendar ? 'pending' : null,
                         'preparation_minutes' => $preparationMinutes, 'closing_minutes' => $closingMinutes,
@@ -436,6 +526,7 @@ function meetingBook(int $userId, array $draft, ?callable $request = null, ?call
             $booking->set('status', 'confirmed');
             meetingSave($booking);
         }
+        $booking->ensureManageToken();
         if ($booking->get('guest_calendar_status') === 'pending') {
             try { meetingCopyToVisitorCalendar($booking, $request); }
             catch (Throwable $exception) { error_log('Meeting visitor calendar copy failed: ' . get_class($exception)); }
@@ -453,7 +544,7 @@ function meetingBook(int $userId, array $draft, ?callable $request = null, ?call
 function meetingCacheEvent(ExternalCalendar $calendar, string $ics): void
 {
     foreach (commonExternalCalendarParseEvents($ics) as $values) {
-        $event = ExternalCalendarEvent::findForCalendarSourceKey((int)$calendar->getId(), $values['source_key']) ?? new ExternalCalendarEvent();
+        $event = ExternalCalendarEvent::findForImportedValues((int)$calendar->getId(), $values) ?? new ExternalCalendarEvent();
         $event->set('IDexternalcalendar', $calendar->getId());
         $event->applyImportedValues($values);
         $event->set('active', 1);

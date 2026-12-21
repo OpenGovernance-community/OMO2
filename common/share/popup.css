@@ -1,0 +1,53 @@
+/* Link management shared by structure and document popups. */
+.omo-share-popup {
+    color: var(--color-text, #1f2937);
+    min-width: 0;
+}
+
+.omo-share-popup__shell { padding: 14px 16px; }
+.omo-share-popup__context { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.omo-share-popup__resource { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.omo-share-popup__resource-icon { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+.omo-share-popup__resource-copy { min-width: 0; flex: 1; }
+.omo-share-popup__resource-title,
+.omo-share-popup__resource-description { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.omo-share-popup__resource-title { font-size: 14px; font-weight: 600; }
+.omo-share-popup__resource-description { font-size: 12px; color: var(--color-text-light, #6b7280); }
+.omo-share-popup__section { display: grid; gap: 4px; }
+.omo-share-popup__section-title,
+.omo-share-popup__section-text { margin: 0; }
+.omo-share-popup__section-text { font-size: 13px; line-height: 1.45; }
+.omo-share-popup__feedback:empty { display: none; }
+
+.omo-share-popup__list,
+.omo-share-popup__form-panel { display: grid; gap: 10px; }
+.omo-share-popup__list[hidden],
+.omo-share-popup__form-panel[hidden],
+.omo-share-popup__reader[hidden],
+.omo-share-popup__hint[hidden] { display: none; }
+
+.omo-share-popup__section-heading,
+.omo-share-popup__card-actions,
+.omo-share-popup__reader-actions { display: flex; align-items: center; gap: 6px; }
+.omo-share-popup__section-heading { justify-content: space-between; gap: 12px; }
+.omo-share-popup__section-heading h3 { margin: 0; }
+.omo-share-popup__reader { display: grid; gap: 5px; }
+.omo-share-popup__reader p { margin: 0; }
+.omo-share-popup__reader-actions input { min-width: 0; flex: 1; }
+.omo-share-popup__reader-actions .generic-action-button { flex-shrink: 0; }
+
+.omo-share-popup__row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+.omo-share-popup__identity { min-width: 0; }
+.omo-share-popup__identity h4 { margin: 0; overflow-wrap: anywhere; }
+.omo-share-popup__identity .generic-help-text { display: block; font-size: 11px; }
+.omo-share-popup__badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.omo-share-popup__badges .generic-badge { gap: 4px; }
+.omo-share-popup__icon { width: 14px; height: 14px; flex-shrink: 0; }
+.omo-share-popup__card-actions { align-self: start; }
+
+.omo-share-popup__permissions { margin: 0; }
+.omo-share-popup__check { align-items: start; }
+.omo-share-popup__check strong { font-size: 13px; font-weight: 600; }
+.omo-share-popup__check span span { display: block; color: var(--color-text-light, #6b7280); font-size: 12px; line-height: 1.4; }
+.omo-share-popup__actions { justify-content: flex-end; }
+.omo-share-popup__field--full { grid-column: 1 / -1; }

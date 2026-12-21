@@ -388,6 +388,13 @@ $(document)
   });
 
 $(document)
+  .off('click.omoOrgCrossLink', '#panel-left [data-create-cross-link]')
+  .on('click.omoOrgCrossLink', '#panel-left [data-create-cross-link]', function () {
+    const sourceId = Number(this.dataset.createCrossLink);
+    window.commonTopbarOpenModal(this.textContent.trim(), '/omo/api/holons/cross_link.php?hid=' + sourceId, 'fetch');
+  });
+
+$(document)
   .off('click.omoOrgOpenTeamDrawer', '#panel-left [data-open-team-drawer="1"]')
   .on('click.omoOrgOpenTeamDrawer', '#panel-left [data-open-team-drawer="1"]', function () {
     if (typeof openDrawer !== 'function') {

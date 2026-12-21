@@ -566,7 +566,8 @@
 	
 	
 	// Fonction E-mail passant par un serveur, pour minimier les effets SPAM
-	function myHTMLMail($from,$to,$subject,$body,$cc=null, $bcc=null, array $attachments = [], ?string $plainTextBody = null, ?array $replyTo = null, ?int $organizationId = null) {
+	function myHTMLMail($from,$to,$subject,$body,$cc=null, $bcc=null, array $attachments = [], ?string $plainTextBody = null,
+		?array $replyTo = null, ?int $organizationId = null, ?string $calendarRequest = null) {
 
 
 		appSetLastMailError('');
@@ -646,6 +647,12 @@
 			if ($plainTextBody !== null) {
 				$mail->AltBody = $plainTextBody;
 			}
+		}
+		if ($calendarRequest !== null) {
+			$mail->Ical = $calendarRequest;
+			$mail->AltBody = $mail->AltBody !== '' ? $mail->AltBody : $mail->html2text($body);
+			$mail->CharSet = PHPMailer::CHARSET_UTF8;
+			$mail->Encoding = PHPMailer::ENCODING_BASE64;
 		}
 		
 		// Envoi de l'e-mail

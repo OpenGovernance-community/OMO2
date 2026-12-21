@@ -20,12 +20,14 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
         const listSection = document.getElementById('omoDocumentSharePopupListSection');
         const formSection = document.getElementById('omoDocumentSharePopupFormSection');
         const form = document.getElementById('omoDocumentSharePopupForm');
+        const readerSection = root.querySelector('.omo-share-popup__reader');
         const title = document.getElementById('omoDocumentSharePopupFormTitle');
         const intro = document.getElementById('omoDocumentSharePopupFormIntro');
         const shareIdInput = document.getElementById('omoDocumentSharePopupShareId');
         const labelInput = document.getElementById('omoDocumentSharePopupLabel');
         const expirationInput = document.getElementById('omoDocumentSharePopupExpiration');
         const allowLiveFollow = document.getElementById('omoDocumentSharePopupAllowLiveFollow');
+        const allowEdit = document.getElementById('omoDocumentSharePopupAllowEdit');
         const passwordHint = document.getElementById('omoDocumentSharePopupPasswordHint');
         const clearPasswordWrap = document.getElementById('omoDocumentSharePopupClearPasswordWrap');
         const clearPasswordInput = document.getElementById('omoDocumentSharePopupClearPassword');
@@ -49,7 +51,8 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
             form.reset();
             shareIdInput.value = '';
             labelInput.value = defaultLabel;
-            allowLiveFollow.checked = false;
+            if (allowLiveFollow) allowLiveFollow.checked = false;
+            if (allowEdit) allowEdit.checked = false;
             clearPasswordInput.checked = false;
             clearPasswordWrap.hidden = true;
             passwordHint.textContent = text.passwordHint || '';
@@ -62,6 +65,7 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
 
         const openFormForCreate = function () {
             resetForm();
+            if (readerSection && hasExistingLinks) readerSection.hidden = true;
             if (listSection) {
                 listSection.hidden = true;
             }
@@ -69,6 +73,7 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
                 formSection.hidden = false;
             }
             setFeedback('', false);
+            labelInput.focus({preventScroll: true});
         };
 
         const openFormForEdit = function (card) {
@@ -77,10 +82,12 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
             }
 
             resetForm();
+            if (readerSection && hasExistingLinks) readerSection.hidden = true;
             shareIdInput.value = card.dataset.shareId || '';
             labelInput.value = card.dataset.label || defaultLabel;
             expirationInput.value = card.dataset.dateexpiration || '';
-            allowLiveFollow.checked = card.dataset.allowLiveFollow === '1';
+            if (allowLiveFollow) allowLiveFollow.checked = card.dataset.allowLiveFollow === '1';
+            if (allowEdit) allowEdit.checked = card.dataset.allowEdit === '1';
             clearPasswordWrap.hidden = card.dataset.hasPassword !== '1';
             passwordHint.textContent = text.passwordHintEdit || '';
             submitButton.textContent = text.submitSave || '';
@@ -94,6 +101,7 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
                 formSection.hidden = false;
             }
             setFeedback('', false);
+            labelInput.focus({preventScroll: true});
         };
 
         const showList = function () {
@@ -107,6 +115,7 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
             if (formSection) {
                 formSection.hidden = true;
             }
+            if (readerSection) readerSection.hidden = false;
             setFeedback('', false);
         };
 
@@ -215,7 +224,7 @@ window.commonPageScripts["/omo/api/documents/share_popup.js"] = function (pageCo
             refreshPopup(omoUiText("lien_supprime", "Lien supprimé."), true);
         });
 
-        form.addEventListener('submit', async function (event) {
+        form?.addEventListener('submit', async function (event) {
             event.preventDefault();
             setFeedback('', false);
 

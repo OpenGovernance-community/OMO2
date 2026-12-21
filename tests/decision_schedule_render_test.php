@@ -54,4 +54,20 @@ scheduleExpect($xpath->query('//input[@name="evaluation_end_at" and not(@disable
 $xpath = scheduleDom(omoDecisionRenderProcessSchedule($decision, false, true, [], omoDecisionScheduleGetSourceLang(), $escape, true, true));
 scheduleExpect($xpath->query('//*[@data-omo-decision-schedule-phase="evaluation"]')->length === 0, 'Elaboration-only processes do not expose an evaluation phase.');
 scheduleExpect($xpath->query('//input[@name="consultation_start_at" and @readonly and not(@disabled)]')->length === 1, 'Read-only start dates retain their existing submission behavior.');
+$blocked = new class extends DecisionProcess {
+    public function getBlockedEvaluationGroups(): array
+    {
+        return [['position' => 2, 'title' => 'Dates <A>']];
+    }
+};
+foreach (['-1 hour' => 'blocked_due', '+1 hour' => 'blocked_future'] as $start => $key) {
+    $blocked->set('evaluation_start_at', new DateTimeImmutable($start));
+    $source = omoDecisionScheduleGetSourceLang();
+    $html = omoDecisionRenderProcessSchedule($blocked, true, true, [], $source, $escape);
+    scheduleExpect(str_contains($html, 'data-omo-decision-evaluation-warning')
+        && str_contains($html, $escape($source['decisions.schedule.' . $key]['text']))
+        && str_contains($html, 'Bloc 2 · Dates &lt;A&gt;'), 'The warning identifies the blocking question and explains the scheduled start.');
+}
+scheduleExpect(!str_contains(omoDecisionRenderProcessSchedule($blocked, true, true, [], $source, $escape, true),
+    'data-omo-decision-evaluation-warning'), 'A consultation without voting never shows an evaluation warning.');
 echo "Decision schedule rendering: passed.\n";

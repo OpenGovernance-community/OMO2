@@ -13,8 +13,8 @@ huit langues OMO et leurs variantes Jitsi. Reconstruire avec
 `docker compose build jitsi-web` après modification.
 Le frontal respecte aussi le paramètre de langue de l’iframe OMO, avant la
 langue par défaut du serveur.
-Les quatre services Jitsi restent séparés ; seul le frontal rejoint le réseau
-de l’application. Aucun compte Jitsi à créer.
+Le frontal et le relais de traduction facultatif rejoignent le réseau de
+l’application. Aucun compte Jitsi à créer.
 
 Depuis la racine du projet, dans PowerShell 7 :
 
@@ -85,8 +85,8 @@ est publié sur le PC et son IPv4 est détectée par le script : WebRTC utilise
 cette adresse plutôt que la boucle locale avec Docker Desktop. Après un
 changement de réseau, relancer le script puis la commande de démarrage.
 Les URL `localtest.me` restent destinées aux navigateurs de ce PC.
-P2P est disponible à deux participants ; le
-videobridge prend le relais pour les groupes.
+Jitsi utilise le pair-à-pair à deux participants et le pont vidéo pour les
+groupes ou la traduction directe.
 
 Jitsi ne stocke ici aucun document ni compte : ses données de réunion sont
 temporaires, les liens et propriétaires sont conservés dans la base OMO.
@@ -98,6 +98,26 @@ Pour arrêter uniquement la vidéo :
 ```powershell
 docker compose stop jitsi-web jitsi-prosody jitsi-jicofo jitsi-jvb
 ```
+
+## Traduction directe
+
+Relancer `./docker/jitsi/setup-local.ps1` pour générer la clé du pont vidéo.
+Le site OMO2 utilise la clé OpenAI du prototype au micro pour créer le jeton
+temporaire du relais. La clé doit donner accès à `gpt-realtime-translate`.
+Activer `JITSI_DIRECT_TRANSLATION_ENABLED=true` dans `docker/app/.env.private`
+puis lancer ces commandes depuis la racine du projet.
+
+```powershell
+docker compose up -d --build jitsi-prosody jitsi-jicofo jitsi-translation
+docker compose exec app apache2ctl -k graceful
+```
+
+Rejoindre une réunion, sélectionner la langue cible puis cliquer sur
+**Traduire** avec **Son de Jitsi**. Le relais mélange l’audio de la réunion
+et renvoie le texte traduit. À deux, Jitsi bascule automatiquement vers le
+pont sans quitter la salle et revient en pair-à-pair après le dernier arrêt
+si les conditions de connexion le permettent. La bascule peut interrompre
+brièvement le flux.
 
 ## Test navigateur optionnel
 

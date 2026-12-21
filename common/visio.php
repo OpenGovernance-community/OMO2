@@ -21,6 +21,11 @@ function visioConfig(): array
 
 function visioBase64Url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
 
+function visioUserIdentity(int $userId, string $secret): string
+{
+    return 'user-' . hash_hmac('sha256', (string)$userId, $secret);
+}
+
 /** Server-derived identity and role only; never accept role claims from the browser. */
 function visioIssueAccess(\dbObject\VideoRoom $room, int $userId): array
 {
@@ -36,7 +41,7 @@ function visioIssueAccess(\dbObject\VideoRoom $room, int $userId): array
         if (!$user->load($userId) || !$user->get('active')) throw new RuntimeException('login_required');
         $name = trim((string)$user->getScopedDisplayName());
         if ($name === '') throw new RuntimeException('invalid_name');
-        $identity = 'user-' . hash_hmac('sha256', (string)$userId, $config['secret']);
+        $identity = visioUserIdentity($userId, $config['secret']);
         $moderator = $room->isOwner($userId);
     } else {
         // Jitsi collects the anonymous display name on its own prejoin screen.

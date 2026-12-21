@@ -136,6 +136,12 @@
                 'choisissez_le_traitement_des_autorites' => ['text' => 'Choisissez le traitement des autorités.', 'context' => 'Validation or action feedback for organization.'],
                 'l_espace_et_ses_autorites_n_ont_pas_pu_etre_supprimes' => ['text' => 'L’espace et ses autorités n’ont pas pu être supprimés.', 'context' => 'Validation or action feedback for organization.'],
                 'espace_supprime' => ['text' => 'Espace supprimé.', 'context' => 'Validation or action feedback for organization.'],
+                'cross_link.invalid' => ['text' => 'Impossible de créer ce lien transverse dans cet espace. Vérifiez la destination et vos droits.', 'context' => 'Invalid or unauthorized cross-link source or destination.'],
+                'cross_link.duplicate' => ['text' => 'Un lien transverse représente déjà cet espace à cet endroit.', 'context' => 'Duplicate representation in the selected destination.'],
+                'cross_link.failed' => ['text' => 'Impossible de créer le lien transverse.', 'context' => 'Cross-link transaction failed.'],
+                'cross_link.in_use' => ['text' => 'Un lien transverse dans « {circle} » représente encore cet espace ou l’un de ses descendants. Supprimez d’abord ce lien, en le restaurant si nécessaire.', 'context' => 'A cross-link outside the deleted branch would lose its source.'],
+                'cross_link.fixed_source' => ['text' => 'Le rôle ou le cercle représenté par ce lien transverse ne peut pas être remplacé.', 'context' => 'A cross-link was edited with a different source.'],
+                'cross_link.history' => ['text' => 'Création du lien transverse {link} représentant {source} dans {circle}.', 'context' => 'History references to the role and source. The circle placeholder names the receiving organization, circle or group.'],
                 'le_deplacement_demande_est_invalide' => ['text' => 'Le déplacement demandé est invalide.', 'context' => 'Validation or action feedback for organization.'],
                 'l_espace_a_deplacer_est_introuvable' => ['text' => 'L’espace à déplacer est introuvable.', 'context' => 'Validation or action feedback for organization.'],
                 'le_parent_actuel_de_cet_espace_est_introuvable' => ['text' => 'Le parent actuel de cet espace est introuvable.', 'context' => 'Validation or action feedback for organization.'],
@@ -1112,6 +1118,9 @@
 				'admin' => array(
 					'label' => 'Admin',
 				),
+				'governance' => array(
+					'label' => 'Hors réorg',
+				),
 			);
 		}
 
@@ -1246,10 +1255,16 @@
 		/** Adapt application copy only, before interpolation and HTML escaping. */
 		public static function formatLexiconText(string $text, ?array $lexicon = null): string
 		{
-			$pattern = '~(?<![\pL\pN_/{.\\\\|-])(?:(le|du|au|ce|de)\s+)?(holons?)(?![\pL\pN_}/\\\\|-]|\.[\pL\pN_])~iu';
+			$pattern = '~(?<![\pL\pN_/{.\\\\|-])(?:(?:(le|du|au|ce|de)\s+)?(holons?)|(hors\s+r[ée]org(?:anisation)?))(?![\pL\pN_}/\\\\|-]|\.[\pL\pN_])~iu';
 			if (!preg_match($pattern, $text)) return $text;
 			$lexicon ??= self::getLexiconForOrganizationId((int)($_SESSION['currentOrganization'] ?? 0));
 			return preg_replace_callback($pattern, static function (array $match) use ($lexicon): string {
+				if (!empty($match[3])) {
+					$label = self::getLexiconLabel($lexicon, 'governance');
+					if ($label === self::getDefaultLexicon()['governance']['label']) return $match[0];
+					$upper = $match[3][0] === 'H';
+					return ($upper ? mb_strtoupper(mb_substr($label, 0, 1)) : mb_strtolower(mb_substr($label, 0, 1))) . mb_substr($label, 1);
+				}
 				$plural = strtolower($match[2]) === 'holons';
 				$label = self::getLexiconLabel($lexicon, 'space', $plural);
 				$upper = $match[2][0] === 'H';
@@ -9047,6 +9062,9 @@
 			try {
 				$pdo->beginTransaction();
 				OrganizationTransferConfiguration::apply($target, OrganizationTransferConfiguration::capture($source));
+				if (!TensionSettings::initializeFromModel($sourceId, $targetId)) {
+					throw new \RuntimeException(self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele'));
+				}
 				$target->set('isModel', false);
 				if (empty($target->save()['status'])) {
 					throw new \RuntimeException(self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele'));
@@ -9186,6 +9204,9 @@
 			if ($source->load((int)$sourceRootHolon->get('IDorganization'))) {
 				$this->setPropertyTypeSettings($source->getPropertyTypeSettings());
 				if (empty($this->save()['status'])) return ['status' => false, 'message' => self::uiMessage('impossible_de_copier_les_types_de_proprietes_du_modele')];
+				if (!TensionSettings::initializeFromModel((int)$source->getId(), (int)$this->getId())) {
+					return ['status' => false, 'message' => self::uiMessage('copy.impossible_de_copier_les_reglages_du_modele')];
+				}
 			}
 			$targetRootHolon = $this->createStructuralRootHolon($userId, $sourceRootHolon);
 			if (!$targetRootHolon) {
@@ -9874,27 +9895,7 @@
 
 		protected function holonUsesTemplateDefinition(\dbObject\Holon $holon, $templateId)
 		{
-			$templateId = (int)$templateId;
-			$currentTemplateId = (int)$holon->get('IDholon_template');
-			$visitedTemplateIds = array();
-			$guard = 0;
-
-			while ($currentTemplateId > 0 && !isset($visitedTemplateIds[$currentTemplateId]) && $guard < 100) {
-				if ($currentTemplateId === $templateId) {
-					return true;
-				}
-
-				$visitedTemplateIds[$currentTemplateId] = true;
-				$currentTemplate = new \dbObject\Holon();
-				if (!$currentTemplate->load($currentTemplateId)) {
-					break;
-				}
-
-				$currentTemplateId = (int)$currentTemplate->get('IDholon_template');
-				$guard += 1;
-			}
-
-			return false;
+			return in_array((int)$templateId, $holon->getTemplateLineageIds(), true);
 		}
 
 		protected function getTemplateDefinitionInstanceHolons(\dbObject\Holon $template)
@@ -10808,6 +10809,111 @@
 			}));
 		}
 
+		private function isCrossLinkDestination(Holon $destination, int $sourceId, int $containingCircleId): bool
+		{
+			return in_array((int)$destination->get('IDtypeholon'), [2, 3, 4], true)
+				&& $destination->get('active') && !$destination->get('archived_at') && !$destination->isTemplateNode()
+				&& (int)$destination->getId() !== $sourceId && (int)$destination->getId() !== $containingCircleId;
+		}
+
+		public function getCrossLinkDestinations(Holon $source, int $userId): array
+		{
+			if ($userId <= 0 || !$this->containsHolon($source) || !$source->canCreateCrossLink($userId)) return [];
+
+			$sourceId = (int)$source->getId();
+			$containingCircleId = $source->getContainingCircleId();
+			$nodes = new ArrayHolon();
+			$nodes->loadSubtreeHydrated((int)$this->getEnabledStructuralRootHolon()->getId());
+			$represented = [];
+			$paths = [];
+			$typeLabels = [];
+			$destinations = [];
+			foreach ($nodes as $node) {
+				$id = (int)$node->getId();
+				$parentId = (int)$node->get('IDholon_parent');
+				if ((int)$node->get('IDholon_template') === $sourceId) {
+					$represented[$parentId] = true;
+				}
+				$paths[$id] = (isset($paths[$parentId]) ? $paths[$parentId] . ' › ' : '') . $node->getDisplayName();
+				if ($this->isCrossLinkDestination($node, $sourceId, $containingCircleId)) {
+					$typeId = (int)$node->get('IDtypeholon');
+					$typeLabels[$typeId] ??= $this->getHolonTypeLabelForEditor($typeId);
+					$destinations[$id] = $paths[$id] . ' (' . $typeLabels[$typeId] . ')';
+				}
+			}
+
+			$destinations = array_diff_key($destinations, $represented);
+			if (!\commonUserHasAdminOverride($userId, (int)$this->getId())) {
+				$allowed = HolonPermission::filterUserAllowedHolonIds($userId, (int)$this->getId(), 'CAN_ADD_HOLON', array_keys($destinations));
+				$destinations = array_intersect_key($destinations, array_flip($allowed));
+			}
+			natcasesort($destinations);
+			return $destinations;
+		}
+
+		public function createCrossLink(int $sourceId, int $circleId, int $userId): array
+		{
+			$pdo = self::getPdo();
+			$ownsTransaction = !$pdo->inTransaction();
+			$savepoint = 'cross_link_' . bin2hex(random_bytes(6));
+			try {
+				if ($ownsTransaction) $pdo->beginTransaction();
+				else $pdo->exec('SAVEPOINT ' . $savepoint);
+
+				// Lock in the same order as archiving and deletion, including on concurrent submissions.
+				$rows = self::fetchAll('SELECT * FROM holon WHERE id IN (:source, :circle) ORDER BY id FOR UPDATE',
+					['source' => $sourceId, 'circle' => $circleId]);
+				if ($rows === false) throw new \RuntimeException('Cannot lock cross-link endpoints');
+				$nodes = [];
+				foreach ($rows as $row) {
+					$node = new Holon();
+					$node->hydrateFromDatabaseRow($row, true);
+					$nodes[(int)$node->getId()] = $node;
+				}
+				$source = $nodes[$sourceId] ?? null;
+				$destination = $nodes[$circleId] ?? null;
+				$root = $this->getEnabledStructuralRootHolon();
+				if (!$root || !$source || !$destination || $userId <= 0
+					|| !$this->containsHolon($source) || !$this->containsHolon($destination)
+					|| !$source->canCreateCrossLink($userId)
+					|| !$this->isCrossLinkDestination($destination, $sourceId, $source->getContainingCircleId())
+					|| !$destination->isAllowed('CAN_ADD_HOLON', false, $userId)) {
+					throw new \DomainException('cross_link.invalid');
+				}
+				$existing = self::fetchAll('SELECT id FROM holon WHERE IDholon_parent = :circle AND IDholon_template = :source AND active = 1 FOR UPDATE',
+					['circle' => $circleId, 'source' => $sourceId]);
+				if ($existing === false) throw new \RuntimeException('Cannot check existing cross-links');
+				if ($existing) throw new \DomainException('cross_link.duplicate');
+
+				$role = $this->createChildFromSource($destination, $source, (int)$root->getId(), $userId, 1);
+				if (!$role) throw new \RuntimeException('Cannot save representation role');
+				$snapshot = $this->buildHolonHistorySnapshot($role, ['includePermissions' => true]);
+				$content = self::uiMessage('cross_link.history', [
+					'link' => $this->buildHolonHistoryHolonToken($snapshot['holon']),
+					'source' => History::buildReferenceToken('holon', $sourceId, $source->getDisplayName()),
+					'circle' => History::buildReferenceToken('holon', $circleId, $destination->getDisplayName()),
+				]);
+				$result = $this->recordHolonCreatedHistory($role, $userId, $snapshot, $content);
+				if (empty($result['status'])) throw new \RuntimeException('Cannot record cross-link history');
+				if ($ownsTransaction) $pdo->commit();
+				else $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+				return ['status' => true, 'targetId' => (int)$role->getId()];
+			} catch (\Throwable $error) {
+				if ($pdo->inTransaction()) {
+					if ($ownsTransaction) $pdo->rollBack();
+					else {
+						$pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+						$pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+					}
+				}
+				self::$preload = [];
+				if (!$error instanceof \DomainException) {
+					self::registerDbError('create_cross_link', ['source' => $sourceId, 'circle' => $circleId], $error);
+				}
+				return ['status' => false, 'message' => self::uiMessage($error instanceof \DomainException ? $error->getMessage() : 'cross_link.failed')];
+			}
+		}
+
 		protected function hasHolonMovePermission(\dbObject\Holon $holon, int $collectiveHolonId = 0, int $userId = 0): bool
 		{
 			return $collectiveHolonId > 0
@@ -11407,6 +11513,7 @@
 					$instanceTemplate = new \dbObject\Holon();
 					if (
 						$instanceTemplate->load($isVisibleTemplateOriginal ? (int)$child->getId() : $childTemplateId)
+						&& $instanceTemplate->isTemplateNode()
 						&& $this->templateMatchesUniqueFamily($selectedTemplate, $instanceTemplate)
 					) {
 						return true;
@@ -11429,6 +11536,16 @@
 		{
 			$template = $holon->getTemplateHolon();
 			$parent = $holon->getParentHolon();
+			$source = $holon->getCrossLinkSource();
+			if ($source) {
+				if (!$this->containsHolon($source) || !$parent
+					|| !$this->isCrossLinkDestination($parent, (int)$source->getId(), $source->getContainingCircleId())) return false;
+				foreach ($parent->getChildren() as $sibling) {
+					if ((int)$sibling->getId() !== (int)$holon->getId()
+						&& (int)$sibling->get('IDholon_template') === (int)$source->getId()) return false;
+				}
+				return true;
+			}
 			return !$template || ($parent && $this->isTemplateAvailableForHolonCreation($template, $parent, (int)$holon->getId()));
 		}
 
@@ -11512,13 +11629,12 @@
 			return false;
 		}
 
-		// Cree enfant obligatoire
-		protected function createMandatoryTemplateChild(\dbObject\Holon $parentHolon, \dbObject\Holon $template, $rootHolonId, $userId = 0)
+		protected function createChildFromSource(Holon $parentHolon, Holon $template, int $rootHolonId, int $userId, int $typeId): ?Holon
 		{
 			$child = new \dbObject\Holon();
 			$child->set('name', $template->getDisplayName());
 			$child->set('templatename', null);
-			$child->set('IDtypeholon', (int)$template->get('IDtypeholon'));
+			$child->set('IDtypeholon', $typeId);
 			$child->set('IDholon_parent', (int)$parentHolon->getId());
 			$child->set('IDholon_template', (int)$template->getId());
 			$child->set('IDholon_org', (int)$rootHolonId);
@@ -11533,14 +11649,13 @@
 			$child->set('link', false);
 			$child->set('color', null);
 			$child->set('icon', null);
-			$child->save();
+			return !empty($child->save()['status']) && $child->getId() > 0 ? $child : null;
+		}
 
-			if ((int)$child->getId() <= 0) {
-				return null;
-			}
-
-			$child->syncEditorPropertyValues(array(), $template->getHolonCreationPropertyDefinitions());
-
+		protected function createMandatoryTemplateChild(\dbObject\Holon $parentHolon, \dbObject\Holon $template, $rootHolonId, $userId = 0)
+		{
+			$child = $this->createChildFromSource($parentHolon, $template, (int)$rootHolonId, (int)$userId, (int)$template->get('IDtypeholon'));
+			$child?->syncEditorPropertyValues(array(), $template->getHolonCreationPropertyDefinitions());
 			return $child;
 		}
 
@@ -11606,6 +11721,7 @@
 			}
 
 			$contextHolon = $editingHolon ? $editingHolon->getParentHolon() : $this->getTemplateContextHolon($contextHolonId);
+			$crossLinkSource = $editingHolon?->getCrossLinkSource();
 
 			$data = array(
 				'organizationId' => (int)$this->getId(),
@@ -11613,6 +11729,7 @@
 				'rootHolonId' => $rootHolon ? (int)$rootHolon->getId() : 0,
 				'mode' => $editingHolon ? 'edit' : 'create',
 				'editorType' => $isTemplateEditing ? 'template' : 'holon',
+				'isCrossLink' => $crossLinkSource !== null,
 				'holonId' => $editingHolon ? (int)$editingHolon->getId() : 0,
 				'contextHolonId' => $contextHolon ? (int)$contextHolon->getId() : 0,
 				'contextHolonName' => $contextHolon ? $contextHolon->getDisplayName() : '',
@@ -11658,7 +11775,13 @@
 					return (int)$pathHolon->getId();
 				}, $contextHolon->getPathHolons(true)));
 				$typeLabelsById = array();
-				foreach ($this->getAvailableTemplateDefinitionHolons((int)$contextHolon->getId()) as $template) {
+				if ($crossLinkSource) {
+					foreach ([1, 2, 3] as $typeId) {
+						$typeLabelsById[$typeId] = $this->getHolonTypeLabelForEditor($typeId);
+					}
+				}
+				$availableTemplates = $crossLinkSource ? [] : $this->getAvailableTemplateDefinitionHolons((int)$contextHolon->getId());
+				foreach ($availableTemplates as $template) {
 					$typeId = (int)$template->get('IDtypeholon');
 					if ($typeId <= 0 || $typeId === 4) {
 						continue;
@@ -11700,6 +11823,7 @@
 						'visible' => (bool)$template->get('visible'),
 						'mandatory' => (bool)$template->get('mandatory'),
 						'lockedName' => (bool)$template->get('lockedname'),
+						'inheritsFromId' => (int)$template->get('IDholon_template'),
 						'unique' => (bool)$template->get('unique'),
 						'link' => (bool)$template->get('link'),
 						'adminParent' => (bool)$template->get('adminparent'),
@@ -11800,6 +11924,16 @@
 						? $editingHolon->getTemplatePropertyDefinitions()
 						: $editingHolon->getHolonEditorPropertyDefinitions(),
 				), $this->getHolonIllustrationData($editingHolon));
+				if ($crossLinkSource && $includeCatalogs) {
+					// The source is fixed and is only offered in the editor for its own representation.
+					$data['templateCatalog'][] = [
+						'id' => (int)$crossLinkSource->getId(),
+						'name' => $crossLinkSource->getFullDisplayName(),
+						'typeId' => 1,
+						'properties' => array_values(array_filter($data['holon']['properties'],
+							static fn(array $property): bool => !empty($property['isTemplateProperty']))),
+					];
+				}
 			}
 
 			$data = $this->filterPropertyTypesForEditor($data);
@@ -12082,7 +12216,7 @@
 				\dbObject\HolonPermission::MEMBER_TYPE_COLLECTIVE => array(),
 			);
 			$visitedTemplateIds = array();
-			$currentTemplateId = (int)$holon->get('IDholon_template');
+			$currentTemplateId = (int)$holon->getTemplateHolon()?->getId();
 			$guard = 0;
 
 			while ($currentTemplateId > 0 && $guard < 30) {
@@ -12168,6 +12302,7 @@
 			$propertyDefinitions = $options['propertyMode'] === 'template'
 				? $holon->getTemplatePropertyDefinitions()
 				: $holon->getHolonEditorPropertyDefinitions();
+			$isCrossLink = $holon->isCrossLink();
 			$properties = array();
 
 			foreach ($propertyDefinitions as $definition) {
@@ -12177,7 +12312,9 @@
 				}
 
 				$formatId = (int)($definition['formatId'] ?? 0);
-				$visibleValue = $this->buildHolonHistoryVisibleValue($definition);
+				$visibleValue = $isCrossLink
+					? PropertyFormat::combineValues($formatId, [$definition['inheritedValue'], $definition['value']])
+					: $this->buildHolonHistoryVisibleValue($definition);
 				$properties[$propertyId] = array(
 					'id' => $propertyId,
 					'type' => Property::normalizeType($definition['type'] ?? null),
@@ -13351,11 +13488,11 @@
 			);
 		}
 
-		protected function recordHolonCreatedHistory(\dbObject\Holon $holon, $authorUserId, array $afterSnapshot)
+		protected function recordHolonCreatedHistory(\dbObject\Holon $holon, $authorUserId, array $afterSnapshot, ?string $content = null)
 		{
-			$content = 'Création de ' . $this->buildHolonHistoryHolonToken($afterSnapshot['holon'] ?? array()) . '.';
+			$content ??= 'Création de ' . $this->buildHolonHistoryHolonToken($afterSnapshot['holon'] ?? array()) . '.';
 
-			\dbObject\History::createEntry(
+			return \dbObject\History::createEntry(
 				(int)$this->getId(),
 				(int)$authorUserId,
 				'holon_created',
@@ -13925,13 +14062,13 @@
 			return array('status' => true);
 		}
 
-		protected function saveValuePropertyEditor(array $payload, callable $save): array
+		protected function saveValuePropertyEditor(array $payload, callable $save, bool $requireTransaction = false): array
 		{
 			$hasValues = false;
 			array_walk_recursive($payload, static function ($value, $key) use (&$hasValues) {
 				if ($key === 'listItemType' && $value === Property::LIST_ITEM_VALUE) $hasValues = true;
 			});
-			if (!$hasValues) return $save();
+			if (!$hasValues && !$requireTransaction) return $save();
 			$pdo = self::getPdo();
 			$ownsTransaction = !$pdo->inTransaction();
 			try {
@@ -13952,26 +14089,28 @@
 
 		public function saveHolonEditorDefinition(array $payload, $userId = 0, $contextHolonId = 0, $holonId = 0, $collectiveGovernance = false, int $collectiveHolonId = 0)
 		{
-			return $this->saveValuePropertyEditor($payload, fn() => $this->saveHolonEditorDefinitionContent($payload, $userId, $contextHolonId, $holonId, $collectiveGovernance, $collectiveHolonId));
+			$holon = (int)$holonId > 0 ? new Holon() : null;
+			if ($holon && !$holon->load((int)$holonId)) {
+				return ['status' => false, 'message' => self::uiMessage('l_espace_a_modifier_est_introuvable')];
+			}
+			return $this->saveValuePropertyEditor($payload, fn() => $this->saveHolonEditorDefinitionContent(
+				$payload, $userId, $contextHolonId, $holon, $collectiveGovernance, $collectiveHolonId
+			), $holon && $holon->isCrossLink());
 		}
 
-		protected function saveHolonEditorDefinitionContent(array $payload, $userId = 0, $contextHolonId = 0, $holonId = 0, $collectiveGovernance = false, int $collectiveHolonId = 0)
+		protected function saveHolonEditorDefinitionContent(array $payload, $userId, $contextHolonId, ?Holon $holon, $collectiveGovernance, int $collectiveHolonId)
 		{
 			$propertyCollectiveId = $collectiveGovernance ? ($collectiveHolonId > 0 ? $collectiveHolonId : -1) : 0;
 			$rootHolon = $this->getStructuralRootHolon();
-			$holonId = (int)$holonId;
-			$isEditing = $holonId > 0;
+			$isEditing = $holon !== null;
 			$isTemplateEditing = false;
-			$holon = null;
 			$contextHolon = null;
 			$historyBeforeSnapshot = null;
 			$propertiesOnly = false;
 
 			if ($isEditing) {
-				$holon = new \dbObject\Holon();
 				if (
-					!$holon->load($holonId)
-					|| !$this->containsHolon($holon)
+					!$this->containsHolon($holon)
 					|| !in_array((int)$holon->get('IDtypeholon'), array(1, 2, 3), true)
 				) {
 					return array(
@@ -14100,6 +14239,8 @@
 			$templateDefinitions = array();
 			$typeId = 0;
 			$templateId = (int)($payload['templateId'] ?? 0);
+			$crossLinkSource = $holon?->getCrossLinkSource();
+			$editorDefinitions = null;
 
 			if ($isTemplateEditing) {
 				$typeId = (int)$holon->get('IDtypeholon');
@@ -14152,6 +14293,20 @@
 				$templateDefinitions = is_array($payload['properties'] ?? null)
 					? array_values($payload['properties'])
 					: array();
+			} elseif ($crossLinkSource) {
+				if ($templateId !== (int)$crossLinkSource->getId() || !$this->containsHolon($crossLinkSource)) {
+					return ['status' => false, 'message' => self::uiMessage('cross_link.fixed_source')];
+				}
+				// The represented holon may be a circle. Its representation is always a role.
+				$typeId = 1;
+				$editorDefinitions = $holon->getHolonEditorPropertyDefinitions();
+				$templateDefinitions = Property::filterEnabledDefinitions(array_filter(
+					$editorDefinitions,
+					static fn(array $definition): bool => !empty($definition['isTemplateProperty'])
+				), $this->getLexicon());
+				foreach ($templateDefinitions as $definition) {
+					$submittedValuesByPropertyId[$definition['id']] ??= $definition['value'];
+				}
 			} else {
 				if ($templateId <= 0) {
 					return array(
@@ -14252,7 +14407,12 @@
 			$adminMaxOverride = false;
 			$effectiveAdminMin = $submittedAdminMin;
 			$effectiveAdminMax = $submittedAdminMax;
-			if (!$isTemplateEditing && $template instanceof \dbObject\Holon) {
+			if ($crossLinkSource) {
+				$adminMinOverride = !empty($payload['adminMinOverride']);
+				$adminMaxOverride = !empty($payload['adminMaxOverride']);
+				$effectiveAdminMin = $adminMinOverride ? $submittedAdminMin : 0;
+				$effectiveAdminMax = $adminMaxOverride ? $submittedAdminMax : null;
+			} elseif (!$isTemplateEditing && $template instanceof \dbObject\Holon) {
 				$templateAdminBounds = $template->getEffectiveTemplateAdminBounds();
 				$adminMinOverride = !empty($payload['adminMinOverride']) && empty($templateAdminBounds['minLocked']);
 				$adminMaxOverride = !empty($payload['adminMaxOverride']) && empty($templateAdminBounds['maxLocked']);
@@ -14278,10 +14438,19 @@
 					$templateDefinitions
 				);
 				$existingDirectDefinitions = $isEditing
-					? array_values(array_filter($holon->getHolonEditorPropertyDefinitions(), function ($definition) {
+					? array_values(array_filter($editorDefinitions ?? $holon->getHolonEditorPropertyDefinitions(), function ($definition) {
 						return !empty($definition['isDirectProperty']);
 					}))
 					: array();
+				if ($crossLinkSource) {
+					$directIds = array_column($existingDirectDefinitions, null, 'id');
+					foreach ($submittedDirectDefinitions as $definition) {
+						$id = (int)($definition['id'] ?? 0);
+						if ($id > 0 && !isset($directIds[$id])) {
+							return ['status' => false, 'message' => self::uiMessage('l_espace_n_a_pas_pu_etre_enregistre')];
+						}
+					}
+				}
 				$propertyPermissionHolon = $holon ?: $contextHolon;
 				$propertyPermissionResult = $this->canApplyPropertyDefinitionChanges(
 					$propertyPermissionHolon,
@@ -14300,7 +14469,7 @@
 				);
 			}
 
-			if (!$isTemplateEditing && $template instanceof \dbObject\Holon) {
+			if (!$isTemplateEditing && ($template || $crossLinkSource)) {
 				$templatePropertyPermissionResult = $this->canEditSubmittedTemplatePropertyValues(
 					$holon ?: new \dbObject\Holon(),
 					$holon ?: $contextHolon,
@@ -14354,8 +14523,9 @@
 						? null
 						: ($iconValue !== '' ? $iconValue : null)
 				);
-				$holon->save();
-
+				if (empty($holon->save()['status'])) {
+					return ['status' => false, 'message' => self::uiMessage('l_espace_n_a_pas_pu_etre_enregistre')];
+				}
 			}
 
 			if ((int)$holon->getId() <= 0) {
@@ -14392,7 +14562,7 @@
 					$submittedValuesByPropertyId,
 					$templateDefinitions,
 					$userId,
-					array('allowTemplateInstances' => true)
+					array('allowTemplateInstances' => !$crossLinkSource)
 				);
 				if (empty($authoritySyncResult['status'])) {
 					return array(
@@ -14500,10 +14670,14 @@
 			try {
 				if ($ownsTransaction) $pdo->beginTransaction();
 				else $pdo->exec('SAVEPOINT ' . $savepoint);
-				$locked = self::fetchAll('SELECT id FROM holon WHERE id = :root OR IDholon_org = :org_root ORDER BY id FOR UPDATE',
+				$locked = self::fetchAll('SELECT id, IDholon_parent, IDholon_template, IDtypeholon, name, templatename, active, visible, archived_at
+					FROM holon WHERE id = :root OR IDholon_org = :org_root ORDER BY id FOR UPDATE',
 					['root' => (int)$rootHolon->getId(), 'org_root' => (int)$rootHolon->getId()]);
 				if (!is_array($locked)) throw new \RuntimeException('Unable to lock holon branch');
-				$authorityResult = Authority::applyHolonRemovalChoice($holon->getArchiveSubtree(), $authorityChoice, false);
+				$nodes = $holon->getArchiveSubtree();
+				$blockingCircle = Holon::externalCrossLinkCircle($locked, $nodes, true);
+				if ($blockingCircle !== null) throw new \DomainException('cross_link.in_use');
+				$authorityResult = Authority::applyHolonRemovalChoice($nodes, $authorityChoice, false);
 				if (!$holon->delete()) throw new \RuntimeException('Unable to delete holon');
 				$history = History::createEntry((int)$this->getId(), (int)$userId, 'holon_deleted', 'Suppression de ' . $holonName,
 					['IDholon' => $holonId, 'parentId' => (int)$parentHolon->getId(), 'authorities' => $authorityResult], 'holon', $holonId);
@@ -14513,6 +14687,9 @@
 			} catch (\Throwable $exception) {
 				if ($ownsTransaction) $pdo->rollBack();
 				else { $pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint); $pdo->exec('RELEASE SAVEPOINT ' . $savepoint); }
+				if (isset($blockingCircle)) {
+					return ['status' => false, 'message' => self::uiMessage('cross_link.in_use', ['circle' => $blockingCircle])];
+				}
 				self::registerDbError('holon_delete_authorities', ['holon_id' => $holonId], $exception);
 				return ['status' => false, 'message' => self::uiMessage('l_espace_et_ses_autorites_n_ont_pas_pu_etre_supprimes')];
 			}
@@ -15026,7 +15203,7 @@
 			);
 		}
 
-		public function deleteHolonTemplateDefinition($templateId = 0, $userId = 0, $contextHolonId = 0, $scope = 'contextual')
+		public function deleteHolonTemplateDefinition($templateId = 0, $userId = 0, $contextHolonId = 0, $scope = 'contextual', ?array $confirmation = null, bool $preview = false)
 		{
 			if ($this->isDiscoveryMode()) {
 				return array(
@@ -15082,11 +15259,46 @@
 			}
 
 			$templateName = $template->getDisplayName();
-			if (!$template->delete()) {
-				return array(
-					'status' => false,
-					'message' => self::uiMessage('le_modele_n_a_pas_pu_etre_supprime'),
-				);
+			$pdo = self::getPdo();
+			$ownsTransaction = !$pdo->inTransaction();
+			$savepoint = 'template_delete_' . bin2hex(random_bytes(6));
+			try {
+				if ($ownsTransaction) $pdo->beginTransaction();
+				else $pdo->exec('SAVEPOINT ' . $savepoint);
+				// Lock the structure before counting, so new children or instances cannot enter during deletion.
+				$locked = self::fetchAll('SELECT id FROM holon WHERE id = :root OR IDholon_org = :org_root ORDER BY id FOR UPDATE',
+					['root' => (int)$rootHolon->getId(), 'org_root' => (int)$rootHolon->getId()]);
+				if (!is_array($locked)) throw new \RuntimeException('Unable to lock template structure');
+				$impact = $template->getTemplateDeletionImpact();
+				if (!$preview) {
+					if (!is_string($confirmation['count'] ?? null)) {
+						throw new \DomainException('confirmation_required');
+					}
+					if (!is_string($confirmation['signature'] ?? null)
+						|| !hash_equals($impact['signature'], $confirmation['signature'])) {
+						throw new \DomainException('impact_changed');
+					}
+					if ($confirmation['count'] !== (string)$impact['count']) {
+						throw new \DomainException('confirmation_required');
+					}
+					if (!$template->delete()) throw new \RuntimeException('Unable to delete template');
+				}
+				if ($ownsTransaction) $pdo->commit();
+				else $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+			} catch (\Throwable $exception) {
+				if ($pdo->inTransaction()) {
+					if ($ownsTransaction) $pdo->rollBack();
+					else { $pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint); $pdo->exec('RELEASE SAVEPOINT ' . $savepoint); }
+				}
+				if (!($exception instanceof \DomainException)) {
+					self::registerDbError('template_delete', ['template_id' => $templateId], $exception);
+				}
+				return ['status' => false,
+					'reason' => $exception instanceof \DomainException ? $exception->getMessage() : 'failed',
+					'message' => self::uiMessage('le_modele_n_a_pas_pu_etre_supprime')];
+			}
+			if ($preview) {
+				return ['status' => true, 'impact' => $impact, 'template' => ['id' => $templateId, 'name' => $templateName]];
 			}
 
 			return array(

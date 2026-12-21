@@ -10,5 +10,7 @@ meet.opengov.tools {
     }
     redir @invitation https://beta.opengov.tools/visio/{re.invitation.1} 302
 
+    # Enable with compose.translation.yaml.
+    # reverse_proxy /omo-translation jitsi-translation:8080
     reverse_proxy jitsi-web:8000
 }

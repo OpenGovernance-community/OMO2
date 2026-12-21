@@ -115,13 +115,6 @@ if (!$coreLocked && $title === '') {
     ]);
 }
 
-if (!$coreLocked && count($proposalItems) < 1) {
-    omoDecisionModuleJsonResponse(400, [
-        'status' => false,
-        'message' => omoDecisionUiT('le_consentement_a_besoin_d_au_moins_une_proposition'),
-    ]);
-}
-
 if ($decision instanceof DecisionProcess) {
     $existingMethod = $selectedGroup instanceof DecisionGroup
         ? DecisionProcess::normalizeEvaluationMethod($selectedGroup->get('evaluation_method'))
@@ -233,13 +226,6 @@ $configToSave = [
     'vote_weight_options' => $canEditSettings ? (array)$voteWeightConfig['options'] : (array)($currentConfig['vote_weight_options'] ?? []),
 ];
 $canEditProposals = !$coreLocked;
-
-if ($canEditProposals && count($proposalItems) < 1) {
-    omoDecisionModuleJsonResponse(400, [
-        'status' => false,
-        'message' => omoDecisionUiT('le_consentement_a_besoin_d_au_moins_une_proposition'),
-    ]);
-}
 
 $pdo = DbObject::getPdo();
 if (!$pdo) {
@@ -429,6 +415,7 @@ try {
         }
     }
 
+    $missingProposals = $ownsTransaction && $decision->enforceProposalMinimum($previousStatus);
     $inlineInvitationResult = omoDecisionPersistInlineInvitationDraft($decision, $context, $_POST);
     if (!is_array($inlineInvitationResult) || empty($inlineInvitationResult['status'])) {
         throw new InvalidArgumentException(
@@ -477,9 +464,7 @@ if (!empty($GLOBALS['omoDecisionDeferProposalNotifications'])) {
 
 omoDecisionModuleJsonResponse(200, [
     'status' => true,
-    'message' => $context['decision'] instanceof DecisionProcess
-        ? 'Scrutin mis à jour.'
-        : 'Scrutin créé.',
+    'message' => omoDecisionUiT($missingProposals ? 'scrutin_en_preparation_propositions' : 'scrutin_enregistre'),
     'decisionId' => $decisionId,
     'redirectUrl' => omoDecisionBuildEditorUrl($organizationId, $targetHolonId, $decisionId, DecisionProcess::METHOD_CONSENT, 'manage', $decisionGroupId),
     'drawerTitle' => 'Prises de décision',

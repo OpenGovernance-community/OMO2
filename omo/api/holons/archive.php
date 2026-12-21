@@ -27,6 +27,7 @@ $sourceLang = [
     'forbidden' => ['text' => 'Cet espace est inaccessible ou vous ne disposez pas du droit de suppression requis.', 'context' => 'Denied structure archive or restore.'],
     'unavailable' => ['text' => 'Organisation indisponible.', 'context' => 'Missing structure organization.'],
     'template_in_use' => ['text' => 'Un modèle de cet espace est encore utilisé en dehors de ses descendants. Déplacez ce modèle avant d’archiver.', 'context' => 'Archive blocked by an external template dependency.'],
+    'cross_link_in_use' => ['text' => 'Un lien transverse dans « {circle} » représente cet espace ou l’un de ses descendants. Archivez ou supprimez d’abord ce lien.', 'context' => 'An active representation would lose its source.'],
     'template_conflict' => ['text' => 'La restauration créerait un doublon de modèle unique ou un conflit de structure. Vérifiez les espaces actifs avant de restaurer.', 'context' => 'Restore blocked by template constraints.'],
     'failed' => ['text' => 'Impossible de modifier les archives pour le moment.', 'context' => 'Structure archive operation error.'],
 ];
@@ -55,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         : ['status' => false, 'reason' => 'forbidden'];
     if (empty($result['status'])) http_response_code(422);
     $key = !empty($result['status']) ? 'saved_' . $action : ($result['reason'] ?? 'failed');
-    $result['message'] = $tr(isset($sourceLang[$key]) ? $key : 'failed');
+    $result['message'] = $tr(isset($sourceLang[$key]) ? $key : 'failed', ['circle' => $result['circle'] ?? '']);
     echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }

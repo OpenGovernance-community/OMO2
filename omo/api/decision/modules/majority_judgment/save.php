@@ -70,6 +70,7 @@ $participantIntermediateResultsAccess = array_key_exists('participant_intermedia
 $participantResponsesEditable = array_key_exists('participant_responses_editable', $_POST)
     ? !empty($_POST['participant_responses_editable'])
     : !($decision instanceof DecisionProcess) || $decision->areParticipantResponsesEditable();
+$allowNegativeMajority = $decisionType === DecisionProcess::TYPE_DECISION && !empty($_POST['allow_negative_majority']);
 $randomizeProposalOrder = !empty($_POST['randomize_proposal_order']);
 $oneProposalAtATime = !empty($_POST['one_proposal_at_a_time']);
 $proposalContentInput = omoDecisionNormalizeProposalContent([
@@ -225,6 +226,7 @@ $configToSave = [
     'allow_consultation_proposals' => $canEditSettings ? $allowConsultationProposals : !empty($currentConfig['allow_consultation_proposals']),
     'allow_proposal_discussions' => $canEditSettings ? $allowProposalDiscussions : !empty($currentConfig['allow_proposal_discussions']),
     'show_live_results' => $canEditSettings ? $showLiveResults : !empty($currentConfig['show_live_results']),
+    'allow_negative_majority' => $canEditSettings ? $allowNegativeMajority : !empty($currentConfig['allow_negative_majority']),
     'randomize_proposal_order' => $canEditSettings ? $randomizeProposalOrder : !empty($currentConfig['randomize_proposal_order']),
     'one_proposal_at_a_time' => $canEditSettings ? $oneProposalAtATime : !empty($currentConfig['one_proposal_at_a_time']),
     'proposal_content' => $canEditSettings ? $proposalContentInput : omoDecisionNormalizeProposalContent($currentConfig['proposal_content'] ?? null),
@@ -247,21 +249,6 @@ if ($canEditSettings && $countedScaleSize < 2) {
     ]);
 }
 $canEditProposals = !$coreLocked;
-$allowsEmptyProposalList = omoDecisionCanSaveEmptyConsultationProposalList(
-    $canEditSettings ? $allowConsultationProposals : !empty($currentConfig['allow_consultation_proposals']),
-    !$startDatesLocked ? $consultationStartAt : $decision->get('consultation_start_at'),
-    $consultationEndAt
-);
-
-if ($canEditProposals && count($proposalItems) < 2 && !(count($proposalItems) === 0 && $allowsEmptyProposalList)) {
-    omoDecisionModuleJsonResponse(400, [
-        'status' => false,
-        'message' => count($proposalItems) === 0 && ($canEditSettings ? $allowConsultationProposals : !empty($currentConfig['allow_consultation_proposals']))
-            ? 'La création sans proposition exige une période de consultation complète.'
-            : 'Le jugement majoritaire a besoin d’au moins deux propositions.',
-    ]);
-}
-
 $pdo = DbObject::getPdo();
 if (!$pdo) {
     omoDecisionModuleJsonResponse(500, [
@@ -364,7 +351,7 @@ try {
     $decisionGroupId = (int)$decisionGroup->getId();
 
     if ($isPrimaryGroup) {
-        $decision->set('decision_type', $decisionType);
+        $decision->set('decision_type', $decisionGroup->get('decision_type'));
         $decision->set('parameters', $parameters);
         $decision->set('evaluation_method', DecisionProcess::METHOD_MAJORITY_JUDGMENT);
         $saveDecisionMirror = $decision->save();
@@ -441,6 +428,7 @@ try {
         }
     }
 
+    $missingProposals = $ownsTransaction && $decision->enforceProposalMinimum($previousStatus);
     $inlineInvitationResult = omoDecisionPersistInlineInvitationDraft($decision, $context, $_POST);
     if (!is_array($inlineInvitationResult) || empty($inlineInvitationResult['status'])) {
         throw new InvalidArgumentException(
@@ -489,9 +477,7 @@ if (!empty($GLOBALS['omoDecisionDeferProposalNotifications'])) {
 
 omoDecisionModuleJsonResponse(200, [
     'status' => true,
-    'message' => $context['decision'] instanceof DecisionProcess
-        ? 'Scrutin mis à jour.'
-        : 'Scrutin créé.',
+    'message' => omoDecisionUiT($missingProposals ? 'scrutin_en_preparation_propositions' : 'scrutin_enregistre'),
     'decisionId' => $decisionId,
     'redirectUrl' => omoDecisionBuildEditorUrl($organizationId, $targetHolonId, $decisionId, DecisionProcess::METHOD_MAJORITY_JUDGMENT, 'manage', $decisionGroupId),
     'drawerTitle' => 'Prises de décision',

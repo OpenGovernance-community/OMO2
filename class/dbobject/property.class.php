@@ -284,7 +284,7 @@
 					if ($confirmedFrom !== $from || $sourceFormat !== $targetFormat) {
 						throw new \RuntimeException(self::uiMessage('copy.veuillez_confirmer_la_conversion_de_la_liste_avant_de_l_enregistrer'));
 					}
-					$template = $holon->getTemplateHolon();
+					$template = $holon->getPropertySourceHolon();
 					if ($template instanceof Holon) {
 						foreach ($template->getTemplatePropertyDefinitions() as $inherited) {
 							if ((int)($inherited['id'] ?? 0) === $propertyId) {

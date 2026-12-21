@@ -201,12 +201,16 @@ function commonExternalCalendarHttpRequest($url, $username, $password, $requestB
     }
     $responseBody = '';
     $location = '';
+    $etag = '';
+    $publicFeed = $method === 'GET' && $username === '' && $password === '';
     $curl = curl_init((string)$url);
     curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
     curl_setopt($curl, CURLOPT_CUSTOMREQUEST, $method);
     if ($method !== 'GET') {
         curl_setopt($curl, CURLOPT_POSTFIELDS, (string)$requestBody);
+    }
+    if (!$publicFeed) {
         curl_setopt($curl, CURLOPT_USERPWD, (string)$username . ':' . (string)$password);
         curl_setopt($curl, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
     }
@@ -234,9 +238,11 @@ function commonExternalCalendarHttpRequest($url, $username, $password, $requestB
         $responseBody .= $chunk;
         return strlen($chunk);
     });
-    curl_setopt($curl, CURLOPT_HEADERFUNCTION, static function ($handle, $line) use (&$location) {
+    curl_setopt($curl, CURLOPT_HEADERFUNCTION, static function ($handle, $line) use (&$location, &$etag) {
         if (stripos($line, 'Location:') === 0) {
             $location = trim(substr($line, 9));
+        } elseif (stripos($line, 'ETag:') === 0) {
+            $etag = trim(substr($line, 5));
         }
         return strlen($line);
     });
@@ -249,7 +255,7 @@ function commonExternalCalendarHttpRequest($url, $username, $password, $requestB
             : 'Connexion CalDAV impossible (réseau, certificat ou réponse trop volumineuse).'];
     }
     if (in_array($statusCode, [301, 302, 303, 307, 308], true)) {
-        $target = $method === 'GET' && preg_match('#^https://#i', $location)
+        $target = $publicFeed && preg_match('#^https://#i', $location)
             ? commonExternalCalendarNormalizeUrl($location)
             : commonExternalCalendarResolveHref($url, $location);
         if ($target === null || $redirects >= 4) {
@@ -267,7 +273,7 @@ function commonExternalCalendarHttpRequest($url, $username, $password, $requestB
             : commonExternalCalendarT('copy.le_serveur_caldav_a_repondu_avec_le_code_http_statuscode', ['statusCode' => $statusCode]))];
     }
 
-    return ['status' => true, 'code' => $statusCode, 'body' => $responseBody, 'url' => $url];
+    return ['status' => true, 'code' => $statusCode, 'body' => $responseBody, 'url' => $url, 'etag' => $etag];
 }
 
 function commonExternalCalendarCanCreate(ExternalCalendar $calendar, ?callable $request = null): bool

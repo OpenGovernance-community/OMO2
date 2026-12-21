@@ -4,6 +4,155 @@ Ce fichier garde une vue d'ensemble courte des évolutions récentes, avec un an
 
 Les dates déjà indiquées sont conservées. Les dates manquantes sont reconstituées à partir de la première apparition des entrées dans l'historique GitHub, en heure Europe/Zurich ; elles correspondent à leur ajout au journal, pas nécessairement à leur mise en production.
 
+## 2026-12-21
+
+- Décisions. Décocher une phase d’élaboration ou d’évaluation efface ses dates de début et de fin à l’enregistrement, sans modifier les dates de l’autre phase.
+- Décisions. Lorsqu’une date d’évaluation est définie mais que le scrutin reste en préparation faute de propositions, un avertissement signale les blocs à compléter. La liste des scrutins affiche aussi un symbole d’alerte.
+- Décisions. La liste se met à jour après chaque enregistrement. Une proposition par bloc suffit pour lancer un scrutin.
+- Jugement majoritaire. Un bloc décisionnaire peut autoriser la proposition classée première à être retenue malgré une mention négative. Les participants voient la règle choisie dans les informations du scrutin. Par défaut, une mention positive reste nécessaire.
+- Décisions. Un scrutin peut être enregistré sans proposition. Si un bloc ne contient aucune proposition, le scrutin reste modifiable en préparation, sauf si une phase d’élaboration en cours ou à venir permet encore d’en ajouter.
+
+- Décisions. Pendant l’élaboration, chaque proposition est enregistrée dans le bloc choisi. L’ordre des propositions et la détection des doublons sont désormais propres à chaque bloc.
+
+## 2026-12-16
+
+- Structure. Le menu « Créer un lien transverse » permet de représenter un cercle ou un rôle à la racine de l’organisation, dans un cercle ou dans un groupe. Le rôle créé reprend les propriétés de la source et conserve ses propres compléments, affectations et droits. Les hachures gardent la même épaisseur et le même espacement sur la grande carte, la mini-carte et le sélecteur, y compris sur les écrans haute résolution.
+- Liens transverses. Dans le panneau de gauche, les propriétés de même nom partagent une seule rubrique. La raison d’être du cercle reste visible avec les compléments du rôle, même après le retrait d’un ancien complément.
+
+## 2026-12-10
+
+- Tensions. Une organisation créée à partir d’un modèle récupère son catalogue de types de tensions personnalisé, avec les champs et les types désactivés. Ce catalogue peut aussi servir de réglage initial lorsqu’une structure est mise en place depuis un modèle.
+
+- Tensions. Chaque organisation peut configurer ses types de tensions et leurs champs de texte ou de date dans les paramètres. Le statut « Traité » demande de renseigner tous les champs de suivi du type choisi. La mention « n/a » est acceptée pour un champ sans objet.
+
+- Tensions. Depuis la barre supérieure, choisissez un type et complétez les champs de suivi au fil du traitement. À la création, les tensions personnelles et interpersonnelles ont une visibilité personnelle par défaut. Les tensions existantes restent personnelles. Pour retrouver les fiches visibles à l’échelle d’un rôle, d’un cercle ou de l’organisation, ouvrez « Tensions partagées ».
+
+- Meeting. Les e-mails destinés aux visiteurs externes envoient une invitation calendrier dès la confirmation et une mise à jour du même événement à chaque déplacement.
+
+- Meeting. Après un déplacement, un récapitulatif confirme le nouvel horaire et permet de télécharger la fiche calendrier.
+
+- Meeting. Le déplacement d’un rendez-vous reprend le calendrier mensuel de la réservation, avec la charge de chaque jour et le choix des créneaux selon la durée du rendez-vous.
+
+- Meeting. L’hôte et le visiteur peuvent déplacer un rendez-vous à venir depuis OMO2 ou depuis le lien privé de confirmation. Le nouveau créneau est vérifié avant la mise à jour de l’agenda. Les deux parties reçoivent l’ancien et le nouvel horaire par notification OMO2 ou par e-mail. Les visiteurs peuvent retrouver le lien des réservations existantes par e-mail.
+
+## 2026-11-30
+
+- Visioconférence. La transcription originale peut être utilisée seule sur la page hôte. Le compteur affiche son tarif dès la sélection de cette option.
+
+- Visioconférence. Le tarif estimé par minute s’affiche avant le démarrage du micro et se recalcule dès qu’une langue ou l’option de transcription originale change.
+
+- Visioconférence. La transcription originale devient facultative. Le compteur ajoute son tarif pour les périodes où elle est activée.
+
+- Visioconférence. Les fragments traduits sont de nouveau assemblés avec les espaces et la ponctuation fournis par OpenAI, y compris lorsqu’un mot arrive en plusieurs fragments.
+
+- Visioconférence. La page hôte affiche la durée du micro, le tarif par minute et le coût OpenAI estimé, transcription originale comprise.
+
+- Visioconférence. Le code QR de traduction est conservé dans l’onglet après un rechargement. Les lecteurs reprennent au même endroit quand l’hôte redémarre le micro.
+
+- Visioconférence. Les sous-titres en direct rétablissent certains espaces manquants entre les mots en français, sur la page hôte et dans le lecteur QR.
+
+- Visioconférence. Un seul micro alimente les traductions Realtime en parallèle. Chaque langue reçoit ses sous-titres directement et peut rester silencieuse pour les passages déjà prononcés dans cette langue. La page hôte affiche aussi la transcription originale.
+
+- Visioconférence. La traduction en direct retire les reprises de contexte confirmées par la transcription et conserve les répétitions réellement prononcées.
+
+- Visioconférence. La transcription suit le micro en continu. La traduction reçoit le texte au fil de la parole, par phrases ou par groupes de mots, et la fin est récupérée à l’arrêt.
+
+- Visioconférence. La page hôte affiche la transcription originale du micro à côté du texte traduit pour faciliter la comparaison en direct.
+
+- Visioconférence. Le texte traduit apparaît dès la première version. À l’arrivée du fragment suivant, la traduction du précédent est révisée avec la suite de la phrase et corrigée directement sur les écrans de lecture.
+
+- Visioconférence. La traduction en direct privilégie les pauses de la parole. Elle utilise les derniers passages pour raccorder les phrases et réduire les répétitions et les majuscules dues au découpage.
+
+- Visioconférence. Un seul micro alimente plusieurs langues de traduction en direct. Les participants peuvent scanner un code QR pour lire le texte sans compte, changer de langue ou de taille de texte et garder leur écran allumé. Le lien reste valable 24 heures pour la relecture.
+
+## 2026-11-27
+
+- Visioconférence. Après l’arrêt de la traduction, le bouton « Copier » récupère tout le texte traduit pour le coller dans un procès-verbal ou un autre document.
+
+- Visioconférence. Au démarrage de la traduction directe, Jitsi annonce la transcription sans proposer d’enregistrer la réunion.
+
+- Visioconférence. « Son de Jitsi » traduit directement l’audio de la réunion avec un casque. Jitsi passe par le pont vidéo pendant la traduction et peut revenir en pair-à-pair au dernier arrêt. Le site OMO2 garde la clé OpenAI et délivre un jeton temporaire au relais, installé sur le VPS Jitsi.
+
+- Visioconférence. Le texte traduit défile plus lentement et sans à-coups lorsque plusieurs fragments arrivent d’un coup.
+
+- Visioconférence. Une ligne au-dessus de la vidéo affiche les sous-titres traduits avec défilement progressif. On choisit la langue cible et la source audio. Le partage du son de l’onglet permet de traduire la réunion avec un casque et le micro reste disponible comme source.
+
+- Visioconférence. L’en-tête de permissions du navigateur bloque de nouveau l’accès à la caméra pour les groupes concernés, dès l’ouverture de la salle.
+
+- Visioconférence. La page de test `/visio/traduction.php` utilise le micro pour afficher en direct le texte traduit par OpenAI. La langue parlée est détectée automatiquement et la langue cible se choisit sur la page.
+
+## 2026-11-26
+
+- Dans les scrutins, le menu « ... » des propositions retrouve l’action « Détails » pour modifier la description, le lien ou le créneau selon les champs activés.
+
+- Dans les scrutins, « Inviter » rouvre directement la liste des invités externes enregistrés. Le format `Nom Prénom <adresse@exemple.ch>` conserve le nom avec l’adresse. Lors de la création d’un scrutin à partir d’un duplicata, les sélections faites dans « Inviter » sont enregistrées avec le scrutin.
+
+## 2026-11-18
+
+- Sécurité : les POST du navigateur vérifient la même origine, y compris avant connexion. Les retours de connexion refusent les chemins pouvant rediriger vers un autre domaine. Les fichiers HTML, SVG et autres formats actifs sont téléchargés au lieu de s’exécuter dans le navigateur sur le domaine du site. Mise à jour ciblée des dépendances de lecture des tableurs et de Symfony.
+
+## 2026-11-17
+
+- Statistiques du site : l’utilisation de l’IA et des intégrations est regroupée sur une ligne par personne, toutes fonctions, organisations, origines et tous modèles confondus. La synthèse affiche les personnes, les appels, les jetons et les échecs ; les filtres restent disponibles et le tableau présente tous les comptes de la période.
+
+- Les notifications des PV disposent de quatre réglages complets pour choisir les canaux du passage en relecture et de la validation, avec ou sans références à son compte. En relecture, les personnes invitées et citées sont notifiées même si elles étaient absentes. La détection respecte les noms, les usernames et les passages accessibles au destinataire. Les nouvelles lignes reprennent les préférences existantes jusqu’à leur personnalisation. Les libellés de validation sont simplifiés.
+
+- Dans l’éditeur des PV en relecture, le navigateur de références prend la place du chronomètre dans la barre supérieure. Il repère aussi les mentions dans les champs éditables et propose directement le compteur et les flèches de navigation.
+
+- Le navigateur de références des PV dispose d’une poignée à droite pour déplacer le panneau à la souris ou au doigt. Un clic réduit le panneau à sa poignée, un second le déploie. Le panneau reste accessible dans les limites de l’écran.
+
+- Lors du passage d’un PV en relecture, la confirmation avertit désormais si des points non cochés comme traités contiennent du texte, des images ou des éléments intégrés.
+
+- Les PV en relecture et validés repèrent les mentions du compte connecté sans distinction de casse. Un panneau fixe affiche « Référence 1 sur 3 » et actualise la position sélectionnée avec les flèches. Les références sont surlignées dans une teinte pâle, plus saturée pour celle sélectionnée. La première référence est sélectionnée dès l’ouverture. Les noms complets et les usernames des invités ont priorité sur les prénoms, tandis qu’un prénom seul peut concerner plusieurs homonymes.
+
+## 2026-11-16
+
+- Sélecteurs d’espaces / lisibilité : les rôles directs du cercle ou du groupe affiché portent leur libellé dès la navigation dans leur parent, y compris dans les sélecteurs de destination limités par les droits.
+
+- Tâches récurrentes / menus : les menus d’actions des lignes restent au-dessus des en-têtes de récurrence, y compris entre deux groupes.
+
+- Profil / connexion : changement de l’adresse principale depuis le profil général, avec un bouton directement sous l’adresse e-mail et un formulaire qui se déplie en dessous. Deux codes distincts sont envoyés à l’ancienne et à la nouvelle adresse. Le changement est effectué après validation des deux codes, valables 10 minutes, avec limitation des tentatives et des renvois.
+
+- Profil / position : rétablissement de la carte et de la sélection des coordonnées par clic. Le changement de position est pris en compte dans les modifications à enregistrer.
+
+- MCP / compatibilité : les URL publiques sont servies par des scripts internes pour éviter la redirection automatique du dossier `/mcp` sur les hébergements mutualisés. L’échange et le renouvellement des jetons acceptent l’absence de `resource` en utilisant l’unique ressource configurée, toujours vérifiée contre l’autorisation enregistrée.
+
+- MCP / reconnexion : les nouveaux clients demandent par défaut les accès de lecture et d’action disponibles, présentés au consentement. Le choix d’organisation respecte le transport demandé et les contributions Patreon individuelles ou organisationnelles. Les formulaires de consentement et de révocation sont compatibles avec la protection CSRF commune. Routage sans barre finale renforcé et journalisation de l’initialisation et de la découverte. Le déploiement Beta vérifie désormais l’échange OAuth et la découverte sur les deux formes de l’adresse MCP.
+
+- Lexique / décisions : le terme « Hors Réorg » peut être personnalisé par organisation depuis les paramètres du lexique. Le libellé choisi est repris dans les titres, boutons, aides et paramètres des décisions.
+
+- Décisions / paramètres : le décochage de « Consultation seule » est conservé après enregistrement et réouverture des paramètres du module.
+
+- MCP / connexion : les adresses `/mcp` et `/mcp/` acceptent directement les requêtes et les autorisations OAuth, y compris lorsque l’assistant retire la barre oblique finale. Les réponses `ping` ne provoquent plus d’erreur serveur lors de l’enregistrement des statistiques.
+
+- Tâches récurrentes / édition : sélection de l’espace associé dans la vue en cercles et rôles, avec le contexte comme valeur initiale à la création. Le déplacement exige le droit de modifier la tâche et de créer des tâches récurrentes dans l’espace de destination. Le titre occupe une ligne complète, puis l’espace et la personne en charge se partagent la ligne suivante, dans cet ordre.
+- Partage / boutons : les actions de modification et de suppression des liens adoptent le format carré à coins arrondis des boutons standards, dans les popups des documents et de la structure.
+- Documents / présentation : la popup de partage identifie le document avec son icône, son titre et sa description sur une ligne tronquée. Le menu d’actions est regroupé avec le téléchargement et le plein écran sur la fiche du document.
+
+## 2026-11-15
+
+- Partage / ergonomie : popups des documents et de la structure allégées, titre unique, formulaires compacts et actions regroupées. Chaque lien indique la protection par mot de passe, la date d’expiration ou son absence, la lecture seule ou l’édition et les autorisations spécifiques.
+
+## 2026-11-14
+
+- Documents / EtherCalc : les liens en lecture seule affichent la feuille et actualisent son contenu.
+
+- Documents / EtherCalc : les modifications sont enregistrees apres l'ouverture d'une feuille dans le navigateur, y compris depuis un lien de partage avec edition.
+
+- Documents / partage : les liens copiés incluent le nom du serveur. L’écran de saisie du mot de passe charge le thème partagé et affiche un bouton d’ouverture contrasté ; la couleur de secours des boutons d’authentification est également corrigée.
+- Documents / partage : liens externes multiples pour tous les formats, avec expiration, mot de passe et révocation, dans la même interface que le partage de structure. Option d’édition pour Collabora, Etherpad, EtherCalc et les tableaux blancs ; les PV et les autres formats restent en lecture seule. Le lien court conserve les droits OMO. Le lecteur commun affiche les formats compatibles et propose le téléchargement des fichiers sans aperçu.
+- Partage / technique : socle commun des liens et styles de gestion mutualisés. Les autorisations des outils collaboratifs sont limitées au document et à la durée du partage ; EtherCalc nécessite la mise à jour du service et de son URL de contrôle d’accès.
+
+## 2026-11-13
+
+- Scrutins / participation : les listes OMO et Choice comptent les répondants distincts et précisent les participations incomplètes (par exemple « 5, dont 1 incomplet »). Le total des invités reste affiché séparément ; seuls les blocs d’évaluation actifs et les réponses soumises sont pris en compte.
+
+- Holons / modèles — avant un effacement, le serveur calcule les sous-modèles supprimés et les holons impactés par la perte d’héritage, archives comprises. Il faut recopier ce nombre pour confirmer. Un bilan devenu obsolète bloque la suppression et l’opération est transactionnelle.
+
+- Holons / éditeurs : les modèles sont répartis en quatre groupes triés alphabétiquement dans l’éditeur de holon et de holon template : « Modèles de base · nom libre », « Modèles dérivés · nom libre », « Modèles de base · nom fixe » et « Modèles dérivés · nom fixe ».
+
+- Documents / consultation : liens courts `/doc/identifiant/code` avec huit caractères alphanumériques, compatibles avec les anciens liens. Le document occupe directement la fenêtre sous la barre OMO, avec le logo de l’organisation, le titre du document et un menu Info regroupant les métadonnées, le téléchargement et l’accès à OMO. Le bouton Info reprend l’icône d’information et le séparateur vertical de la topbar OMO.
+
 ## 2026-11-12
 
 - Évaluation organisationnelle / dispersion : sous les pastilles d’aujourd’hui et de demain, un segment de la même couleur indique la note minimale et la note maximale réellement données. Le survol précise les deux extrêmes.

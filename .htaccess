@@ -58,9 +58,12 @@ RewriteRule ^(.*)$ https://%1/$1 [R=301,L,NE]
 # MCP uses a stateless Streamable HTTP endpoint and public OAuth discovery.
 RewriteRule ^api/v1(?:/.*)?$ /api/v1/index.php [QSA,END]
 RewriteRule ^developer/?$ /developer/index.php [QSA,END]
-RewriteRule ^mcp/?$ /mcp/index.php [QSA,L]
-RewriteRule ^\.well-known/oauth-protected-resource(?:/mcp)?/?$ /mcp/metadata.php [L]
-RewriteRule ^\.well-known/oauth-authorization-server/?$ /mcp/metadata.php [L]
+# Keep /mcp virtual so directory redirects cannot change its POST requests.
+RewriteRule ^mcp/?$ /common/mcp/http/index.php [QSA,END]
+RewriteRule ^mcp/(authorize|bootstrap|connections|index|metadata|register|revoke|token)\.php$ /common/mcp/http/$1.php [QSA,END]
+RewriteRule ^mcp/assets/omo-icon-256\.jpg$ /common/mcp/assets/omo-icon-256.jpg [END]
+RewriteRule ^\.well-known/oauth-protected-resource(?:/mcp)?/?$ /common/mcp/http/metadata.php [END]
+RewriteRule ^\.well-known/oauth-authorization-server/?$ /common/mcp/http/metadata.php [END]
 
 # Serve the alternate homepage at the omo2.org root without changing the URL.
 RewriteCond %{HTTP_HOST} ^(?:www\.)?omo2\.org(?::\d+)?$ [NC]
@@ -79,6 +82,7 @@ RewriteRule ^(DEPLOY|DOCKER)\.md$ /docs/$1.md [L]
 RewriteRule ^(PERFORMANCE-[A-Z0-9-]+\.md)$ /docs/performance/$1 [L]
 
 RewriteRule ^memo/?$ /memo/index.php [QSA,L]
+RewriteRule ^doc/([1-9][0-9]*)/([0-9A-Za-z]{8})/?$ /omo/document.php?id=$1&code=$2 [QSA,END]
 RewriteRule ^memo/([0-9]+)/?$ /memo/index.php?open_document_id=$1 [QSA,L]
 RewriteRule ^memo/([0-9]+)/([0-9a-f]+)/?$ /memo/view.php?id=$1&access_code=$2 [QSA,L]
 

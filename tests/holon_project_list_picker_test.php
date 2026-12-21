@@ -8,10 +8,10 @@ function assertHolonProjectListPicker(bool $condition, string $message): void
     }
 }
 
-$editorSource = (string)file_get_contents(dirname(__DIR__) . '/omo/api/holons/create.php');
+$editorSource = (string)file_get_contents(dirname(__DIR__) . '/omo/api/holons/editor.js');
 $editorCss = (string)file_get_contents(dirname(__DIR__) . '/omo/api/holons/editor.css');
 $organizationSource = (string)file_get_contents(dirname(__DIR__) . '/class/dbobject/organization.class.php');
-$pvEditorSource = (string)file_get_contents(dirname(__DIR__) . '/omo/api/documents/pv/editor.php');
+$pvEditorSource = (string)file_get_contents(dirname(__DIR__) . '/omo/api/documents/pv/editor.js');
 $sharedPickerSource = (string)file_get_contents(dirname(__DIR__) . '/common/project-picker/project-picker.js');
 $topbarSource = (string)file_get_contents(dirname(__DIR__) . '/common/topbar.php');
 $topbarJsSource = (string)file_get_contents(dirname(__DIR__) . '/common/assets/topbar.js');

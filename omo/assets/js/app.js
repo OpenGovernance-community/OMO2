@@ -4900,6 +4900,36 @@ let currentState = {
 };
 
 const omoStructureViewTargets = Object.create(null);
+const omoStructureHatchPatterns = new Map();
+window.omoDrawStructureHatch = function (ctx, node, opacity) {
+    const type = String(node.type);
+    let pattern = omoStructureHatchPatterns.get(type);
+    if (!pattern) {
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = 24;
+        const pen = tile.getContext('2d');
+        pen.strokeStyle = type === '3' ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.34)';
+        pen.lineWidth = 6;
+        pen.beginPath();
+        pen.moveTo(-6, 18);
+        pen.lineTo(18, -6);
+        pen.moveTo(6, 30);
+        pen.lineTo(30, 6);
+        pen.stroke();
+        pattern = ctx.createPattern(tile, 'repeat');
+        if (!pattern) return;
+        omoStructureHatchPatterns.set(type, pattern);
+    }
+    ctx.save();
+    // The path already includes the mini-map or picker's pixel ratio. Paint the
+    // pattern in physical pixels, as on the full map, without scaling it again.
+    ctx.resetTransform();
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = pattern;
+    ctx.fill();
+    ctx.restore();
+};
+
 const omoStructureDataRequestCache = new Map();
 
 function omoNormalizeStructureDataUrl(url) {

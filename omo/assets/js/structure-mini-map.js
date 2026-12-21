@@ -956,6 +956,7 @@ var omoUiHtml = window.omoUiHtml || function (key, fallback) { return fallback; 
           } else {
             ctx.fill();
           }
+          if (node.isCrossLink) window.omoDrawStructureHatch(ctx, node, nodeOpacity);
 
           if (isActive) {
             ctx.beginPath();

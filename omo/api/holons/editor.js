@@ -1607,6 +1607,13 @@ function renderInheritedValue(property) {
         return '';
     }
 
+    if ([6, 7].includes(Number(property.formatId))) {
+        return '<div class="omo-holon-create__inherited">'
+            + '<div class="omo-holon-create__inherited-label generic-card-title generic-card-title--eyebrow">'
+            + omoUiHtml('valeur_heritee', 'Valeur héritée') + '</div>'
+            + renderReadonlyPropertyValue(property, inheritedValue) + '</div>';
+    }
+
     if (Number(property.formatId || 0) === 2) {
         const items = getPropertyPreviewItems(property, inheritedValue);
 
@@ -1884,34 +1891,16 @@ function buildPropertiesForTemplate(template, sourceProperties) {
 
 // Rend options modèles
 function renderTemplateOptions(preferredTemplateId) {
-    const templates = getTemplates();
-
-    elements.template.innerHTML = '';
-    let currentGroupId = null;
-    let currentGroup = null;
-    templates.forEach(function (template, index) {
-        const definedInId = Number(template.definedInId || 0);
-        const contextName = String(template.definedInName || template.definedInLabel || '').trim();
-        const groupId = definedInId > 0 ? String(definedInId) : 'unassigned';
-        if (groupId !== currentGroupId) {
-            currentGroupId = groupId;
-            currentGroup = document.createElement('optgroup');
-            currentGroup.label = contextName || 'Élément';
-            elements.template.appendChild(currentGroup);
-        }
-
-        const option = document.createElement('option');
-        const name = String(template.name || '').trim();
-        option.value = Number(template.id);
-        option.textContent = name;
-        option.selected = Number(preferredTemplateId || 0) === Number(template.id) || (!preferredTemplateId && index === 0);
-        currentGroup.appendChild(option);
-    });
-
-    if (!elements.template.value && templates.length) {
-        elements.template.value = String(Number(templates[0].id));
+    if (state.data.isCrossLink) {
+        const source = getTemplates()[0];
+        elements.template.replaceChildren(new Option(source.name, String(source.id)));
+        elements.template.disabled = true;
+        return;
     }
-
+    window.omoHolonTemplateOptions(elements.template, getTemplates(), {
+        selectedId: preferredTemplateId,
+        contextHolonId: state.data.contextHolonId
+    });
     elements.template.required = true;
 }
 

@@ -76,6 +76,7 @@ function omoDecisionRenderProposalCalendar(\dbObject\DecisionProposal $proposal,
         $resolved = in_array($status, ['confirmed', 'cancelled'], true);
         $html .= '<div class="choice-proposal-calendar__actions">';
         foreach (['confirmed' => 'm5 12 4 4L19 6', 'cancelled' => 'm6 6 12 12M6 18 18 6'] as $action => $path) {
+            if ($action === 'confirmed' && isset($context['majorityJudgmentStats']) && empty($context['majorityJudgmentStats'][(int)$proposal->getId()]['can_confirm'])) continue;
             $label = omoDecisionProposalT('decisions.proposals.dates.' . ($action === 'confirmed' ? 'confirm' : 'cancel'));
             $selected = $action === $status;
             $html .= '<button type="button" class="generic-action-button generic-action-button--icon-only' . ($action === 'cancelled' ? ' generic-action-button--secondary' : '') . '" data-omo-proposal-calendar-action="' . $action . '" data-proposal-id="' . (int)$proposal->getId() . '" data-proposal-context="' . $escape($payload) . '" title="' . $escape($label) . '" aria-label="' . $escape($label) . '" aria-pressed="' . ($selected ? 'true' : 'false') . '"' . ($resolved ? ' disabled' : '') . '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg></button>';

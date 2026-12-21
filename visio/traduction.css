@@ -1,0 +1,49 @@
+.visio-translation-share {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+}
+
+.visio-translation-share:has(img[hidden]) {
+    grid-template-columns: 1fr;
+}
+
+.visio-translation-share__qr {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+}
+
+.visio-translation-share__qr[hidden] {
+    display: none;
+}
+
+.visio-translation-reader {
+    --param-page-shell-width: 880px;
+    --param-page-shell-padding-top: clamp(12px, 2.5vw, 28px);
+}
+
+.visio-translation-reader__settings {
+    --param-form-grid-min: 120px;
+}
+
+.visio-translation-reader__text {
+    block-size: clamp(12rem, calc(100dvh - 14rem), 48rem);
+    resize: vertical;
+    font-size: 1.125rem;
+    line-height: 1.45;
+}
+
+.visio-translation-reader__text[data-size="large"] {
+    font-size: 1.5rem;
+}
+
+.visio-translation-reader__text[data-size="largest"] {
+    font-size: 2.125rem;
+}
+
+@media (max-width: 520px) {
+    .visio-translation-share {
+        grid-template-columns: 1fr;
+    }
+}

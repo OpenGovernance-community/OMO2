@@ -34,6 +34,9 @@ try {
     importSave($organization);
     $organizationId = (int)$organization->getId();
     $_SESSION['currentOrganization'] = $organizationId;
+    $membership = new dbObject\UserOrganization();
+    $membership->loadFromArray(['IDorganization' => $organizationId, 'IDuser' => $userId, 'active' => 1]);
+    importSave($membership);
     $holon = new dbObject\Holon();
     $holon->set('name', 'Other context');
     $holon->set('IDorganization', $organizationId);
@@ -111,7 +114,7 @@ try {
     $holonLink->set('position', 1);
     importSave($holonLink);
     $tension = new dbObject\Tension();
-    foreach (['IDorganization' => $organizationId, 'IDuser' => $userId, 'title' => 'Fixture tension', 'description' => 'Fixture description', 'active' => 1] as $field => $value) $tension->set($field, $value);
+    foreach (['IDorganization' => $organizationId, 'IDuser' => $userId, 'title' => 'Fixture tension', 'description' => 'Fixture description', 'visibility_type' => 'self', 'active' => 1] as $field => $value) $tension->set($field, $value);
     importSave($tension);
     $tensionLink = new dbObject\DocumentPvPointTension();
     $tensionLink->set('IDdocument_pv_point', (int)$oldPoint->getId());
@@ -159,6 +162,13 @@ try {
         && $copy->getDurationMinutesValue('actual_duration_minutes') === null && !$copy->isHandled(), 'Copy preserves content and planning but resets completion and measured duration.');
     importExpect(count($copy->getAddressedHolonItems()) === 1 && count($copy->getTensionItems()) === 1
         && count(DeferredProposal::getForPvPoint((int)$copy->getId(), true)) === 1, 'Holon links, tensions and pending proposals must follow the point.');
+    importExpect($copy->getTensionItems($organizationId, 0) === [], 'Meeting minutes must not reveal private tension titles to anonymous readers.');
+    $tensionPollingRevision = $destination->getPvEditorPollingRevision($organizationId);
+    $tensionPointRevision = $copy->buildViewerData($organizationId, $userId)['syncVersion'];
+    $tension->set('title', 'Updated fixture tension');
+    importSave($tension);
+    importExpect($destination->getPvEditorPollingRevision($organizationId) !== $tensionPollingRevision
+        && $copy->buildViewerData($organizationId, $userId)['syncVersion'] !== $tensionPointRevision, 'The minutes refresh a linked tension when its title changes.');
     $oldPoint->load($oldPoint->getId(), true);
     importExpect($oldPoint->isMoved() && !$oldPoint->isHandled()
         && (int)$oldPoint->get('IDpoint_moved_to') === (int)$copy->getId()
@@ -292,7 +302,7 @@ try {
     $renderedA = $chainPointA->buildViewerData($organizationId, $userId);
     importExpect(str_contains($renderedA['contentHtml'], '#documents-d' . $chainB->getId()), 'A initially points to B.');
     $reportA = $chainA->renderPvUnhandledPointsForViewer();
-    importExpect(str_contains($reportA, 'Deplace vers') && str_contains($reportA, 'Meeting 2026-08-01'), 'The unfinished card explicitly names destination B.');
+    importExpect(str_contains($reportA, commonPvReportT('pv.report.moved_to')) && str_contains($reportA, 'Meeting 2026-08-01'), 'The unfinished card explicitly names destination B.');
     $revisionA = $chainA->getPvEditorPollingRevision($organizationId);
     $result = DocumentPvPoint::importIntoDocument($chainC, [$livePointId], $userId, 'local', $notice);
     importExpect(!empty($result['status']) && $result['pointIds'] === [$livePointId], 'The open B point moves to C with the same identity.');

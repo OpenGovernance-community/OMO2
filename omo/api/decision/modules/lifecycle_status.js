@@ -34,6 +34,29 @@
         return scope ? scope.querySelector('input[name="' + name + '"]') : null;
     }
 
+    function clearPhase(toggle) {
+        const section = toggle.closest('[data-omo-decision-schedule-phase]');
+        if (!section || toggle.checked || toggle.disabled) return;
+
+        const phase = section.dataset.omoDecisionSchedulePhase;
+        const form = toggle.form;
+        section.querySelectorAll('input[type="datetime-local"]').forEach(function (input) {
+            input.value = '';
+        });
+        if (!form) return;
+        if (phase === 'evaluation') {
+            const warning = form.querySelector('[data-omo-decision-evaluation-warning]');
+            if (warning) warning.hidden = true;
+        }
+
+        // A selected phase would otherwise recreate its start date on submit.
+        const status = form.querySelector('select[name="status"]');
+        if (!status || (status.value !== phase && status.value !== 'scheduled')) return;
+        const otherStart = getInput(form, phase === 'evaluation' ? 'consultation_start_at' : 'evaluation_start_at');
+        status.value = otherStart && otherStart.value ? 'scheduled' : 'draft';
+        status.dataset.omoDecisionLifecyclePreviousStatus = status.value;
+    }
+
     function adjustDates(scope, now) {
         const nowValue = formatDateTimeLocal(now);
         const consultationStart = getInput(scope, 'consultation_start_at');
@@ -75,6 +98,8 @@
         // An unscheduled phase starts immediately when its status is selected.
         // Record that start silently so the existing save validation stays consistent.
         if (!startInput.value) {
+            const toggle = startInput.closest('[data-omo-decision-schedule-phase]')?.querySelector('[data-generic-accordion-toggle]');
+            if (toggle && !toggle.checked && !toggle.disabled) toggle.click();
             if (isConsultation) {
                 adjustConsultationStart(scope, now);
             } else {
@@ -120,6 +145,10 @@
     });
 
     document.addEventListener('change', function (event) {
+        if (event.target.matches('input[type="checkbox"][data-generic-accordion-toggle]')) {
+            clearPhase(event.target);
+            return;
+        }
         const select = event.target.closest('select[name="status"]');
         if (select && getScope(select)) {
             ensure(select);

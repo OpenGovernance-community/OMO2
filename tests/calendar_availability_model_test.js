@@ -52,4 +52,7 @@ assert.equal(model.selectRange(buffered, 0, 1), null, 'Preparation conflicts blo
 assert.deepEqual(model.selectRange(buffered, 1, 2), {first: 1, last: 2}, 'Longer appointments validate buffers at their actual ends.');
 assert.equal(model.selectRange(buffered, 3, 1), null, 'Closing conflicts block this end.');
 assert.deepEqual(model.selectRange(buffered, 2, 2), {first: 1, last: 2}, 'Backward fitting accounts for closing time.');
+const moving = [0, 1, 2].map(index => ({free: true, start: index, end: index + 1, canStart: index !== 1}));
+assert.equal(model.selectRange(moving, 1, 1), null, 'Rescheduling excludes the current start.');
+assert.deepEqual(model.selectRange(moving, 1, 2), {first: 0, last: 1}, 'A replacement can overlap the current appointment.');
 console.log('calendar_availability_model_test: OK');

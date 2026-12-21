@@ -9,6 +9,33 @@ class ArrayTension extends ArrayDbObject
         return '\dbObject\Tension';
     }
 
+    public function loadForViewer(int $organizationId, int $userId, bool $shared): void
+    {
+        $this->exchangeArray([]);
+        $viewer = ObjectVisibility::buildCurrentViewerContext($organizationId, $userId);
+        if ($organizationId <= 0 || $userId <= 0 || $viewer['type'] !== 'user') {
+            return;
+        }
+
+        $params = ['organization_id' => $organizationId];
+        if ($shared) {
+            $condition = 'visibility_type IN (:organization, :circle, :role)';
+            $params += ['organization' => ObjectVisibility::TYPE_ORGANIZATION, 'circle' => ObjectVisibility::TYPE_CIRCLE, 'role' => ObjectVisibility::TYPE_ROLE];
+        } else {
+            $condition = 'IDuser = :author_id';
+            $params['author_id'] = $userId;
+        }
+
+        $rows = DbObject::fetchAll('SELECT * FROM tension WHERE IDorganization = :organization_id AND active = 1 AND '
+            . $condition . ' ORDER BY datecreation DESC, id DESC', $params);
+        foreach ($rows ?: [] as $row) {
+            $tension = new Tension();
+            if ($tension->hydrateFromDatabaseRow($row, true) && $tension->viewerCanSee($viewer)) {
+                $this->append($tension);
+            }
+        }
+    }
+
     public function loadForOrganization($organizationId, $includeInactive = false, ?int $authorId = null)
     {
         $organizationId = (int)$organizationId;

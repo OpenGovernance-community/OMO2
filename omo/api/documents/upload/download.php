@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../ui_translations.php';
+require_once dirname(__DIR__, 4) . '/common/document/download.php';
 if (isset($_GET['pv_document_id'])) {
     require_once dirname(__DIR__, 4) . '/shared_functions.php';
     require_once dirname(__DIR__, 4) . '/common/auth.php';
@@ -13,10 +14,20 @@ if (isset($_GET['pv_document_id'])) {
         echo omoDocumentsUiT('document_introuvable_ou_inaccessible_avec_ce_lien_de_reunion');
         exit;
     }
+} elseif (isset($_GET['share_token'])) {
+    require_once dirname(__DIR__, 4) . '/shared_functions.php';
+    require_once dirname(__DIR__, 4) . '/common/auth.php';
+    require_once dirname(__DIR__, 4) . '/common/document/share.php';
+    $shareLink = commonResolveDocumentShare((string)$_GET['share_token'], (int)($_GET['id'] ?? 0));
+    $readerDocument = $shareLink ? $shareLink->getDocument() : null;
+    if (!$readerDocument || array_key_exists('version_id', $_GET)) {
+        http_response_code(404);
+        exit;
+    }
 } elseif (isset($_GET['reader'])) {
     require_once dirname(__DIR__, 4) . '/shared_functions.php';
     require_once dirname(__DIR__, 4) . '/common/auth.php';
-    $readerDocument = \dbObject\Document::findByReaderCode(trim((string)($_GET['code'] ?? '')));
+    $readerDocument = \dbObject\Document::findByReaderCode(trim((string)($_GET['code'] ?? '')), (int)($_GET['id'] ?? 0));
     if (!$readerDocument
         || !$readerDocument->canReadFromLink((int)commonGetCurrentUserId())
         || array_key_exists('version_id', $_GET)) {
@@ -101,12 +112,6 @@ if (!is_array($downloadResult) || empty($downloadResult['status'])) {
 }
 
 $downloadName = $version ? (string)$version->get('storedfilename') : $document->getStoredFileDownloadName();
-$asciiFallbackName = preg_replace('/[^A-Za-z0-9._-]+/', '-', $downloadName);
-$asciiFallbackName = trim((string)$asciiFallbackName, '-.');
-if ($asciiFallbackName === '') {
-    $asciiFallbackName = 'document-' . (int)$document->getId();
-}
-
 $contentType = trim((string)($downloadResult['contentType'] ?? 'application/octet-stream'));
 if ($contentType === '' || $contentType === 'application/octet-stream') {
     $storedMimeType = trim($version ? (string)$version->get('storedfilemime') : $document->getStoredFileMimeType());
@@ -118,12 +123,11 @@ $contentLength = max(0, (int)($downloadResult['contentLength'] ?? 0));
 $body = (string)($downloadResult['body'] ?? '');
 $inline = !$isVersionRequest && !empty($_GET['inline'])
     && ((!isset($pvDocument) && !isset($readerDocument)) || $document->isStoredPdfFile()
-        || (isset($readerDocument) && in_array($document->getStoredFileKind(), ['image', 'audio'], true)));
+        || (isset($readerDocument) && (in_array($document->getStoredFileKind(), ['image', 'audio'], true)
+            || str_starts_with($document->getStoredFileMimeType(), 'video/'))));
 
 header('Cache-Control: private, no-store');
-header('X-Content-Type-Options: nosniff');
-header('Content-Type: ' . $contentType);
-header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes($asciiFallbackName, "\\\"") . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+commonDocumentFileSendHeaders($downloadName, $contentType, $inline);
 if ($contentLength > 0) {
     header('Content-Length: ' . $contentLength);
 }

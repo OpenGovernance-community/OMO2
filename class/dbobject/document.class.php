@@ -1143,7 +1143,12 @@
 
 		public function buildReaderUrl(): string
 		{
-			return '/omo/document.php?code=' . rawurlencode((string)$this->get('readercode'));
+			return '/doc/' . (int)$this->getId() . '/' . $this->getReaderAccessCode();
+		}
+
+		public function getReaderAccessCode(): string
+		{
+			return str_pad(base_convert(substr((string)$this->get('readercode'), 0, 10), 16, 36), 8, '0', STR_PAD_LEFT);
 		}
 
 		public function save()
@@ -1154,13 +1159,19 @@
 			return parent::save();
 		}
 
-		public static function findByReaderCode(string $code): ?self
+		public static function findByReaderCode(string $code, int $documentId = 0): ?self
 		{
+			if ($documentId > 0 && preg_match('/^[a-z0-9]{8}$/iD', $code)) {
+				$document = new self();
+				return $document->load($documentId) && hash_equals($document->getReaderAccessCode(), strtolower($code))
+					? $document : null;
+			}
 			if (!preg_match('/^[a-f0-9]{48}$/D', $code)) {
 				return null;
 			}
 			$document = new self();
-			return $document->load(['readercode', $code]) ? $document : null;
+			return $document->load(['readercode', $code]) && ($documentId <= 0 || (int)$document->getId() === $documentId)
+				? $document : null;
 		}
 
 		public function getCollaboraSigningSecret(): string
@@ -1210,9 +1221,10 @@
 				|| ($userId > 0 && $this->canViewDirectlyInOrganization($organizationId, $userId));
 		}
 
-		public function getReaderContent(): string
+		public function getReaderContent(?int $viewerUserId = null, bool $allowDraft = false): string
 		{
 			$options = ['readOnlyLink' => true, 'compactEmbeds' => true];
+			if ($viewerUserId !== null) $options['viewerUserId'] = $viewerUserId;
 			if ($this->isPvDocument()) {
 				return $this->renderPvForViewer($options);
 			}
@@ -1229,7 +1241,23 @@
 				$url = htmlspecialchars($this->getExternalUrl(), ENT_QUOTES, 'UTF-8');
 				return $url !== '' ? '<p><a href="' . $url . '" target="_blank" rel="noopener noreferrer">' . $url . '</a></p>' : '';
 			}
-			return $this->renderResolvedHtmlForViewer((string)$this->get('content'), $this->get('IDorganization'), $options);
+			$snapshot = $this->getLiveContentSnapshot($allowDraft && $this->supportsHtmlContent());
+			return $this->renderResolvedHtmlForViewer((string)($snapshot['content'] ?? ''), $this->get('IDorganization'), $options);
+		}
+
+		public function supportsSharedEditing(): bool
+		{
+			return !$this->isPvDocument() && ($this->canOpenWithCollabora() || $this->isEtherpadDocument()
+				|| $this->isEthercalcDocument() || $this->isWhiteboardDocument());
+		}
+
+		public function canManageShareLinks(int $userId): bool
+		{
+			$organizationId = (int)$this->get('IDorganization');
+			return $userId > 0 && !$this->isArchived() && !$this->isFolder() && !$this->isNextcloudFolder()
+				&& $this->canReadFromLink($userId) && ($this->isPvDocument()
+					? $this->canUserManagePvStructure($organizationId, $userId)
+					: $this->canManageInOrganizationContext($organizationId, $userId, false));
 		}
 
 		public function canView()
@@ -1855,6 +1883,20 @@
 					'document_id_tension' => $documentId,
 				]
 			);
+			$linkRows = is_array($linkRows) ? $linkRows : [];
+			$tensionViewer = null;
+			foreach ($linkRows as $index => $linkRow) {
+				if ($linkRow['link_type'] !== 'tension') {
+					continue;
+				}
+				$tensionViewer ??= ObjectVisibility::buildCurrentViewerContext($organizationId);
+				$tension = new Tension();
+				if (!$tension->load((int)$linkRow['target_id']) || !$tension->viewerCanSee($tensionViewer)) {
+					unset($linkRows[$index]);
+					continue;
+				}
+				$linkRows[$index]['title'] = (string)$tension->get('title');
+			}
 
 			$resourceType = (int)$this->get('IDevent') > 0 ? 'event' : 'document';
 			$resourceId = (int)$this->get('IDevent') > 0 ? (int)$this->get('IDevent') : $documentId;
@@ -1921,7 +1963,7 @@
 			return hash('sha256', (string)json_encode([
 				'document' => $documentState,
 				'points' => is_array($pointRows) ? $pointRows : [],
-				'links' => is_array($linkRows) ? $linkRows : [],
+				'links' => array_values($linkRows),
 				'attendance' => is_array($attendanceRows) ? $attendanceRows : [],
 				'discussions' => is_array($discussionRows) ? $discussionRows : [],
 				'organization_history_id' => \dbObject\History::getLatestOrganizationEntryId($organizationId),
@@ -2599,6 +2641,108 @@
 			return ['status' => false, 'text' => self::uiMessage('participant_introuvable')];
 		}
 
+		public function getPvReferenceIdentities(int $viewerUserId, array $additionalUserIds = []): array
+		{
+			if (!$this->isPvDocument() || $viewerUserId <= 0) return [];
+			$organizationId = (int)$this->get('IDorganization');
+			$event = $this->getAssociatedEvent();
+			$entries = $event instanceof Event
+				? $event->getAttendanceEntries($organizationId)
+				: $this->getInvitationEntries($organizationId);
+			$userIds = [$viewerUserId => $viewerUserId];
+			foreach ($additionalUserIds as $userId) {
+				if ((int)$userId > 0) $userIds[(int)$userId] = (int)$userId;
+			}
+			$identities = [];
+			foreach ($entries as $index => $entry) {
+				$userId = (int)($entry['userId'] ?? 0);
+				if ($userId > 0) {
+					$userIds[$userId] = $userId;
+					continue;
+				}
+				$label = trim((string)($entry['displayLabel'] ?? ''));
+				if ($label !== '' && !str_contains($label, '@')) {
+					$identities[] = ['key' => 'external:' . $index, 'fullName' => $label];
+				}
+			}
+			foreach ($userIds as $userId) {
+				$user = new User();
+				if (!$user->load($userId)) continue;
+				$firstname = trim((string)$user->get('firstname'));
+				$lastname = trim((string)$user->get('lastname'));
+				$identities[] = [
+					'key' => 'user:' . $userId,
+					'firstname' => $firstname,
+					'fullName' => $firstname !== '' && $lastname !== '' ? $firstname . ' ' . $lastname : '',
+					'username' => $user->getScopedUsername($organizationId),
+				];
+			}
+			return $identities;
+		}
+
+		private static function normalizePvReferenceAlias(string $value): string
+		{
+			if (class_exists(\Normalizer::class)) $value = \Normalizer::normalize($value, \Normalizer::FORM_C);
+			return trim((string)preg_replace('/\s+/u', ' ', mb_strtolower($value, 'UTF-8')));
+		}
+
+		/** Keep inline formatting continuous without joining distinct paragraphs. */
+		private static function getPvReferenceNodeText(\Dom\Node $node): string
+		{
+			if ($node instanceof \Dom\Text) return $node->textContent;
+			if (!($node instanceof \Dom\Element)) return '';
+			$tag = strtolower($node->localName);
+			$style = (string)$node->getAttribute('style');
+			if (in_array($tag, ['script', 'style', 'template', 'textarea', 'input', 'select'], true)
+				|| $node->hasAttribute('hidden') || $node->getAttribute('aria-hidden') === 'true'
+				|| preg_match('/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*0(?:\.0*)?)\s*(?:!important\s*)?(?:;|$)/i', $style)) return "\0";
+			$block = in_array($tag, ['p', 'div', 'li', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'td', 'th', 'section', 'article', 'blockquote'], true);
+			$text = $block ? "\0" : '';
+			foreach ($node->childNodes as $child) $text .= self::getPvReferenceNodeText($child);
+			return $text . ($block ? "\0" : '');
+		}
+
+		/** Resolve references in each recipient's readable report, using the navigator's alias precedence. */
+		public function getPvReferencedUserIds(array $userIds): array
+		{
+			$userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn(int $id): bool => $id > 0)));
+			if (!$this->isPvDocument() || !$userIds) return [];
+			$aliases = [];
+			foreach ($this->getPvReferenceIdentities($userIds[0], $userIds) as $identity) {
+				foreach (['username', 'fullName', 'firstname'] as $field) {
+					$key = self::normalizePvReferenceAlias((string)($identity[$field] ?? ''));
+					if ($key === '') continue;
+					$aliases[$key][$field === 'firstname' ? 'firstnames' : 'strong'][$identity['key']] = true;
+				}
+			}
+			if (!$aliases) return [];
+			uksort($aliases, static fn(string $left, string $right): int => mb_strlen($right, 'UTF-8') <=> mb_strlen($left, 'UTF-8'));
+			$choices = array_map(static fn(string $alias): string => str_replace(' ', '\s+', preg_quote($alias, '~')), array_keys($aliases));
+			$pattern = '~(?<![\p{L}\p{M}\p{N}_.+@-])@(' . implode('|', $choices) . ')(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])~iu';
+			$fieldClasses = ['omo-document-pv__point-title', 'omo-document-pv__point-content', 'omo-document-pv__group-title', 'common-pv-report__title'];
+			$query = '//*[' . implode(' or ', array_map(static fn(string $class): string =>
+				'contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")', $fieldClasses)) . ']';
+			$referencedUserIds = [];
+			foreach ($userIds as $userId) {
+				$html = $this->getReaderContent($userId);
+				$dom = \Dom\HTMLDocument::createFromString('<!doctype html><html><body>' . $html . '</body></html>', LIBXML_NOERROR, 'UTF-8');
+				$xpath = new \Dom\XPath($dom);
+				$text = (string)$this->get('title') . "\0" . (string)$this->get('description');
+				foreach ($xpath->query($query) as $field) $text .= "\0" . self::getPvReferenceNodeText($field);
+				if (class_exists(\Normalizer::class)) $text = \Normalizer::normalize($text, \Normalizer::FORM_C);
+				preg_match_all($pattern, $text, $matches);
+				foreach ($matches[1] as $match) {
+					$alias = $aliases[self::normalizePvReferenceAlias($match)] ?? [];
+					$recipients = $alias['strong'] ?? ($alias['firstnames'] ?? []);
+					if (isset($recipients['user:' . $userId])) {
+						$referencedUserIds[] = $userId;
+						break;
+					}
+				}
+			}
+			return $referencedUserIds;
+		}
+
 		public function getPvPointAuthorOptions(int $organizationId = 0): array
 		{
 			$organizationId = $organizationId > 0 ? (int)$organizationId : (int)$this->get('IDorganization');
@@ -2923,15 +3067,15 @@
 			return \DateTimeImmutable::createFromInterface($startedAt)->modify('+' . $organization->getPvDocumentSettings()['reviewDays'] . ' days');
 		}
 
-		/** Snapshot the actual audience, including email guests, at each transition. */
-		public function getPvStageNotificationAudience(string $stage): array
+		/** Include absent invitees when preparing reference-aware review recipients. */
+		public function getPvStageNotificationAudience(string $stage, bool $includeAbsent = false): array
 		{
 			$oid = (int)$this->get('IDorganization');
 			$event = $this->getAssociatedEvent();
 			if ($event instanceof Event && (int)$event->get('IDorganization') !== $oid) return [];
 			$entries = $event instanceof Event ? $event->getAttendanceEntries($oid) : $this->getInvitationAttendanceEntries($oid);
 			return array_values(array_filter($entries, static fn(array $entry): bool =>
-				$stage === self::PV_STAGE_VALIDATED || !empty($entry['isPresent'])));
+				$includeAbsent || $stage === self::PV_STAGE_VALIDATED || !empty($entry['isPresent'])));
 		}
 
 		private function persistPvStage(string $nextStage, int $userId, \DateTimeImmutable $now): array
@@ -3566,10 +3710,11 @@
 			}
 		}
 
-		public function saveCollaboraFileContents(Organization $organization, int $userId, string $contents, string $mimeType): array
+		public function saveCollaboraFileContents(Organization $organization, int $userId, string $contents, string $mimeType, ?DocumentShareLink $shareLink = null): array
 		{
 			if (!$this->canOpenWithCollabora() || (int)$organization->getId() !== (int)$this->get('IDorganization')
-				|| !$this->canEditInOrganizationContext((int)$organization->getId(), $userId, false)) {
+				|| ($shareLink !== null ? !self::resolveSharedFileEditingGrant($shareLink, $this)
+					: !$this->canEditInOrganizationContext((int)$organization->getId(), $userId, false))) {
 				return ['status' => false];
 			}
 			$pdo = self::getPdo();
@@ -3586,7 +3731,7 @@
 				$result = $organization->updateDocumentFileContentsOnStorage($expectedPath, $contents, $mimeType);
 				if (empty($result['status'])) throw new \RuntimeException('document_file_save_failed');
 				$this->set('storedfilesize', strlen($contents));
-				$this->set('IDusermodification', $userId);
+				$this->set('IDusermodification', $userId > 0 ? $userId : null);
 				$this->set('datemodification', new \DateTimeImmutable());
 				$result = $this->save();
 				if (empty($result['status'])) throw new \RuntimeException('document_file_metadata_failed');
@@ -3597,6 +3742,12 @@
 				error_log('Collabora document save failed: ' . $exception->getMessage());
 				return ['status' => false];
 			}
+		}
+
+		private static function resolveSharedFileEditingGrant(DocumentShareLink $link, Document $document): bool
+		{
+			$current = DocumentShareLink::resolveServiceGrant((int)$link->getId(), $link->getAccessFingerprint(), $document);
+			return $current !== null && $current->allowsDocumentEditing($document);
 		}
 
 		public function hasStoredFile(): bool
@@ -4712,7 +4863,7 @@
 			$targetOrganizationId = (int)$targetDocument->get('IDorganization');
 			$targetHolonId = (int)$targetDocument->get('IDholon');
 			if (!empty($options['readOnlyLink'])) {
-				$canViewTarget = $targetDocument->canReadFromLink((int)\commonGetCurrentUserId());
+				$canViewTarget = $targetDocument->canReadFromLink((int)($options['viewerUserId'] ?? \commonGetCurrentUserId()));
 			} elseif (isset($options['pvParticipationLink'])) {
 				$canViewTarget = $options['pvParticipationLink'] instanceof DocumentShareLink
 					&& $options['pvParticipationLink']->getReadablePvEmbeddedDocument($targetDocumentId) !== null;
@@ -4871,7 +5022,7 @@
 			return sha1($encoded === false ? serialize($hashSource) : $encoded);
 		}
 
-		public function buildLiveSharePayload(bool $allowDraft = false): array
+		public function buildLiveSharePayload(bool $allowDraft = false, array $renderOptions = []): array
 		{
 			$snapshot = $this->getLiveContentSnapshot($allowDraft);
 			$dateValue = $snapshot['date'] ?? null;
@@ -4883,7 +5034,7 @@
 			$contentHashSource = '';
 
 			if ($this->isPvDocument()) {
-				$renderedContent = $this->renderPvForViewer();
+				$renderedContent = $this->renderPvForViewer($renderOptions);
 				$contentHashSource = $renderedContent;
 			} elseif ($this->isExternalLink()) {
 				$renderedContent = $this->renderExternalLinkForViewer();
@@ -4909,7 +5060,7 @@
 					$renderedContent = ('<div class="omo-document-spacedeck-snapshot">' . self::uiMessage('copy.tableau_blanc_collaboratif_a_consulter_dans_omo') . '</div>');
 				$contentHashSource = $renderedContent;
 			} else {
-				$renderedContent = $this->renderResolvedHtmlForViewer($content, (int)$this->get('IDorganization'));
+				$renderedContent = $this->renderResolvedHtmlForViewer($content, (int)$this->get('IDorganization'), $renderOptions);
 				$contentHashSource = $content;
 			}
 
@@ -5243,10 +5394,10 @@
 			return max(0, (int)$minutes) . ' min ' . trim($suffix);
 		}
 
-		public function getPvReportUnhandledItems(): array
+		public function getPvReportUnhandledItems(?int $viewerUserId = null): array
 		{
 			if (!in_array($this->getPvStage(), [self::PV_STAGE_REVIEW, self::PV_STAGE_VALIDATED], true)) return [];
-			$userId = function_exists('commonGetCurrentUserId') ? (int)\commonGetCurrentUserId() : (int)($_SESSION['currentUser'] ?? 0);
+			$userId = $viewerUserId ?? (function_exists('commonGetCurrentUserId') ? (int)\commonGetCurrentUserId() : (int)($_SESSION['currentUser'] ?? 0));
 			$points = $this->getVisiblePvPointsForUser($userId, true);
 			$byId = [];
 			foreach ($points as $point) {
@@ -5272,9 +5423,9 @@
 			return $items;
 		}
 
-		public function renderPvUnhandledPointsForViewer(): string
+		public function renderPvUnhandledPointsForViewer(?int $viewerUserId = null): string
 		{
-			$items = $this->getPvReportUnhandledItems();
+			$items = $this->getPvReportUnhandledItems($viewerUserId);
 			if (!$items) return '';
 			require_once dirname(__DIR__, 2) . '/common/document/pv-report.php';
 			return \commonPvReportRenderUnhandledPoints($items);
@@ -5287,13 +5438,13 @@
 			}
 
 			$organizationId = (int)$this->get('IDorganization');
-			$currentUserId = function_exists('commonGetCurrentUserId')
+			$currentUserId = $renderOptions['viewerUserId'] ?? (function_exists('commonGetCurrentUserId')
 				? (int)\commonGetCurrentUserId()
-				: (int)($_SESSION['currentUser'] ?? 0);
+				: (int)($_SESSION['currentUser'] ?? 0));
 			$points = $this->getVisiblePvPointsForUser($currentUserId, true);
 			$isReport = in_array($this->getPvStage(), [self::PV_STAGE_REVIEW, self::PV_STAGE_VALIDATED], true);
 			$reportPositions = $isReport ? DocumentPvPoint::buildReportPositionMap($points) : [];
-			$unhandledHtml = $isReport ? $this->renderPvUnhandledPointsForViewer() : '';
+			$unhandledHtml = $isReport ? $this->renderPvUnhandledPointsForViewer($currentUserId) : '';
 			$includeDiscussionLinks = !empty($renderOptions['includePvDiscussionLinks']);
 			$discussionLabels = is_array($renderOptions['pvDiscussionLabels'] ?? null)
 				? $renderOptions['pvDiscussionLabels']

@@ -6,6 +6,7 @@
     var view = window.omoCalendarAvailabilityView;
     var model = window.omoCalendarAvailabilityModel;
     var data = JSON.parse(payload.textContent);
+    var route = new URL(data.path, location.href);
     var durationSelect = document.querySelector('[data-meeting-duration]');
     var durationMinutes = durationSelect ? Number(durationSelect.value) : data.durationSlots * 30;
     var methodSelect = document.querySelector('[data-meeting-method]');
@@ -14,7 +15,7 @@
     var panel = layout.querySelector('#meeting-times');
     var requestId = 0;
     var selection = null;
-    var selectedDate = new URL(location.href).searchParams.get('date') || '';
+    var selectedDate = data.selectedDate || '';
     var notice = view.element('p', 'generic-feedback is-error');
     notice.hidden = true;
     notice.setAttribute('role', 'alert');
@@ -34,13 +35,19 @@
     });
     months.set(data.month, {data: data, calendar: calendar.outerHTML});
 
+    function calendarUrl(parameters) {
+        var url = new URL(route.href);
+        Object.keys(parameters).forEach(function (name) { url.searchParams.set(name, parameters[name]); });
+        return url;
+    }
+
     function rangeError() {
         return view.text(data.labels.range_unavailable, {count: durationMinutes / 30, duration: durationMinutes});
     }
     function showError(message) {
         notice.hidden = true;
         if (typeof window.commonNotify === 'function') {
-            window.commonNotify(message, {type: 'error', duration: 5000});
+            window.commonNotify(message, 'error', {duration: 5000});
         } else {
             notice.textContent = message;
             notice.hidden = false;
@@ -55,6 +62,7 @@
             day.slots.forEach(function (slot) { if (slot.startEpoch <= now) { slot.free = false; } });
             var ranges = day.slots.map(function (slot) {
                 return {free: slot.free && !slot.pause, start: slot.startEpoch, end: slot.startEpoch + 1800,
+                    canStart: slot.startEpoch !== data.originalStartEpoch,
                     beforeFree: slot.beforeFree !== false && slot.startEpoch - (data.preparationMinutes || 0) * 60 > now,
                     afterFree: slot.afterFree !== false};
             });
@@ -72,9 +80,10 @@
         syncMethodLinks();
     }
     function syncMethodLinks() {
+        if (!durationSelect && !methodSelect) { return; }
         layout.querySelectorAll('a[href]').forEach(function (link) {
             var url = new URL(link.getAttribute('href'), location.href);
-            if (url.pathname === data.path && (url.searchParams.has('month') || url.searchParams.has('date'))) {
+            if (url.pathname === route.pathname && (url.searchParams.has('month') || url.searchParams.has('date'))) {
                 url.searchParams.set('duration', String(durationMinutes));
                 if (methodId) { url.searchParams.set('method', methodId); }
                 else { url.searchParams.delete('method'); }
@@ -138,7 +147,7 @@
     }
     function updateSlotState(button, slot, selectable) {
         var limited = slot.free && !selectable;
-        var label = data.labels[limited ? 'duration_limited' : (selectable ? 'free' : 'occupied')];
+        var label = data.labels[selectable ? 'free' : (slot.startEpoch === data.originalStartEpoch ? 'reschedule_current' : (limited ? 'duration_limited' : 'occupied'))];
         button.setAttribute('aria-disabled', selectable ? 'false' : 'true');
         button.setAttribute('aria-label', button.textContent + ' : ' + label);
         button.classList.toggle('generic-action-button--choice', slot.free);
@@ -162,7 +171,11 @@
         next.hidden = !selection;
         notice.hidden = true;
         if (!selection) { showError(rangeError()); return; }
-        next.href = data.path + '?date=' + selectedDate + '&time=' + day.slots[selection.first].time + '&duration=' + durationMinutes + (methodId ? '&method=' + encodeURIComponent(methodId) : '') + '#meeting-times';
+        var url = calendarUrl({date: selectedDate, time: day.slots[selection.first].time});
+        if (durationSelect) { url.searchParams.set('duration', String(durationMinutes)); }
+        if (methodId) { url.searchParams.set('method', methodId); }
+        url.hash = 'meeting-times';
+        next.href = url.href;
     }
     function scrollToSlots() {
         if (!data.days[selectedDate] || !window.matchMedia || !window.matchMedia('(max-width: 860px)').matches) { return; }
@@ -180,14 +193,17 @@
             methodSelect.value = methodId;
         }
         if (methodId) { url.searchParams.set('method', methodId); }
-        var requestedDuration = Number(url.searchParams.get('duration') || durationMinutes);
-        if (requestedDuration >= 30 && requestedDuration % 30 === 0 && requestedDuration <= data.maxDuration) {
-            durationMinutes = requestedDuration;
-            if (durationSelect) { durationSelect.value = String(durationMinutes); }
+        if (durationSelect) {
+            var requestedDuration = Number(url.searchParams.get('duration') || durationMinutes);
+            if (requestedDuration >= 30 && requestedDuration % 30 === 0 && requestedDuration <= data.maxDuration) {
+                durationMinutes = requestedDuration;
+                durationSelect.value = String(durationMinutes);
+            }
+            url.searchParams.set('duration', String(durationMinutes));
         }
-        url.searchParams.set('duration', String(durationMinutes));
-        var date = url.searchParams.get('date') || '';
-        var month = date.slice(0, 7) || url.searchParams.get('month') || data.month;
+        var month = url.searchParams.get('month') || '';
+        var date = url.searchParams.get('date') || (month ? '' : data.defaultDate);
+        month = date.slice(0, 7) || month || data.defaultMonth;
         var request = ++requestId;
         if (month === data.month) {
             layout.removeAttribute('aria-busy');
@@ -200,7 +216,7 @@
         notice.hidden = false;
         notice.className = 'generic-feedback';
         notice.textContent = data.labels.loading_month;
-        months.load(month, data.path + '?month=' + encodeURIComponent(month)).then(function (entry) {
+        months.load(month, calendarUrl({month: month}).href).then(function (entry) {
             if (request !== requestId) { return; }
             var template = document.createElement('template');
             template.innerHTML = entry.calendar;
@@ -226,7 +242,7 @@
         if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) { return; }
         var url = new URL(link.href);
         // The details/review step still visits the server and revalidates the whole appointment.
-        if (url.pathname !== data.path || url.searchParams.has('time')) { return; }
+        if (url.pathname !== route.pathname || url.searchParams.has('time')) { return; }
         if (!url.searchParams.has('month') && !url.searchParams.has('date')) { return; }
         event.preventDefault();
         navigate(url, true, url.searchParams.has('date'));

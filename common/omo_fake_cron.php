@@ -70,6 +70,12 @@ if (!function_exists('omo_run_fake_cron_maintenance')) {
             }
         );
 
+        $result['videoTranslationsDeleted'] = $runTask(
+            'video_translation_cleanup',
+            'OMO live translation cleanup failed: ',
+            static fn () => \dbObject\VideoTranslation::purgeExpired()
+        );
+
         $result['faqProcessed'] = $runTask(
             'faq_reliability',
             'OMO fake cron FAQ maintenance failed: ',

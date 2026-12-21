@@ -28,6 +28,8 @@ function omoServerEnvAdditionalSections(): array
                 'JITSI_APP_ID' => ['label' => 'Identifiant de l’application JWT', 'help' => 'Identique à JWT_APP_ID sur Jitsi. Valeur habituelle : omo2.'],
                 'JITSI_APP_SECRET' => ['label' => 'Clé de signature JWT', 'type' => 'password', 'secret' => true, 'help' => 'Secret aléatoire d’au moins 32 caractères, identique à JWT_APP_SECRET sur Jitsi. Laissez vide pour conserver la clé actuelle.'],
                 'JITSI_XMPP_DOMAIN' => ['label' => 'Domaine XMPP interne', 'help' => 'Identique à XMPP_DOMAIN sur Jitsi. Valeur habituelle avec Docker : meet.jitsi.'],
+                'JITSI_DIRECT_TRANSLATION_ENABLED' => ['label' => 'Traduire directement le son de Jitsi', 'type' => 'boolean',
+                    'help' => 'Activez ce réglage après le déploiement du relais de traduction sur Jitsi. La clé API OpenAI se configure sur le site OMO2, qui délivre une autorisation temporaire au relais.'],
             ],
         ],
         'hosting' => [

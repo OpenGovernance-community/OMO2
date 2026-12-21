@@ -608,8 +608,14 @@ function commonDecisionParticipationBuildOptionLines($decision, array $context)
     $anonymousFlags = [];
     $consultationProposalFlags = [];
     $proposalDiscussionAnonymousFlags = [];
-    foreach ($groups as $group) {
+    foreach ($groups as $groupIndex => $group) {
         $config = omoDecisionBuildMethodConfig($group);
+        if ($group->get('evaluation_method') === DecisionProcess::METHOD_MAJORITY_JUDGMENT
+            && $group->get('decision_type') === DecisionProcess::TYPE_DECISION) {
+            $block = trim((string)$group->get('short_title')) ?: commonDecisionParticipationT('decisions.public.block', ['index' => (string)($groupIndex + 1)]);
+            $lines[] = (count($groups) > 1 ? $block . ' · ' : '')
+                . omoDecisionUiT($config['allow_negative_majority'] ? 'mj_negative_allowed' : 'mj_positive_required');
+        }
         if (array_key_exists('is_anonymous', $config)) {
             $anonymousFlags[] = !empty($config['is_anonymous']);
         }

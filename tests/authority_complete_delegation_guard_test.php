@@ -78,7 +78,7 @@ try {
     delegationGuardCheck(!empty($catalogById[$authority->getId()]['hasExternalDescendant']), 'The editor did not detect the delegated branch');
     delegationGuardCheck(!empty($catalogById[$localChild->getId()]['hasExternalDescendant']), 'The editor did not detect the nested delegated branch');
     $blocked = $authority->delegateCompletelyToHolon($target);
-    delegationGuardCheck(empty($blocked['status']) && str_contains((string)($blocked['text'] ?? ''), 'deja deleguee'), 'Complete delegation was not refused');
+    delegationGuardCheck(empty($blocked['status']) && str_contains((string)($blocked['text'] ?? ''), 'déjà déléguée'), 'Complete delegation was not refused');
     delegationGuardCheck($authority->load($authority->getId(), true) && (int)$authority->get('IDholon') === (int)$source->getId() && !$authority->isShell(), 'A refused delegation changed the source authority');
     delegationGuardCheck($remoteGrandchild->load($remoteGrandchild->getId(), true) && (int)$remoteGrandchild->get('IDholon') === (int)$other->getId(), 'A refused delegation moved the delegated branch');
 

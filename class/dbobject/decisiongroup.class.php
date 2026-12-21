@@ -134,6 +134,31 @@ class DecisionGroup extends DbObject
         return is_array($config) ? $config : [];
     }
 
+    public static function getGroupsMissingProposals(int $processId, bool $canCollect): array
+    {
+        $groups = self::fetchAll(
+            'SELECT g.evaluation_method, g.parameters, g.title, g.short_title, g.position
+             FROM decision_group g
+             WHERE g.IDdecision_process = :process AND g.active = 1
+               AND g.evaluation_method <> :consultation
+               AND NOT EXISTS (SELECT 1 FROM decision_proposal p
+                    WHERE p.IDdecision_group = g.id AND p.active = 1)
+             ORDER BY g.position, g.id',
+            ['process' => $processId, 'consultation' => DecisionProcess::METHOD_CONSULTATION_ONLY]
+        );
+        if ($groups === false) throw new \RuntimeException('decision_proposal_count_failed');
+        $missing = [];
+        foreach ($groups as $group) {
+            $config = self::methodParameters($group['parameters'], $group['evaluation_method']);
+            if ($canCollect && !empty($config['allow_consultation_proposals'])) continue;
+            $missing[] = [
+                'position' => (int)$group['position'],
+                'title' => trim((string)$group['short_title']) ?: trim((string)$group['title']),
+            ];
+        }
+        return $missing;
+    }
+
     public function getDecisionProcess()
     {
         $decision = new \dbObject\DecisionProcess();

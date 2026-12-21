@@ -10,6 +10,7 @@ async function scenario({confirmed = true, ok = true}) {
     window.confirm = () => confirmed;
     window.commonNotify = (message, type) => calls.push(['notify', message, type]);
     window.commonDrawerMarkSaved = editor => calls.push(['clean', editor.className]);
+    window.omoRefreshDecisionIndex = options => calls.push(['refresh', options.silent]);
     window.omoDecisionOpenNestedDrawer = (title, url) => calls.push(['open', url]);
     let resolve;
     window.fetch = (url, options) => { calls.push(['fetch', url, Array.from(options.body.entries())]); return new Promise(done => { resolve = done; }); };
@@ -25,7 +26,7 @@ async function scenario({confirmed = true, ok = true}) {
         assert(!button.disabled); assert.equal(button.textContent, 'Interrompre le scrutin');
         assert.deepEqual(calls[0], ['fetch', '/action.php', [['oid', '7'], ['id', '9'], ['decision_action', 'interrupt']]]);
         if (ok) {
-            assert.deepEqual(calls.slice(1), [['clean', 'omo-decision-edit'], ['notify', 'Interrupted', 'success'], ['open', '/edit.php?id=9']]);
+            assert.deepEqual(calls.slice(1), [['clean', 'omo-decision-edit'], ['notify', 'Interrupted', 'success'], ['refresh', true], ['open', '/edit.php?id=9']]);
         } else {
             assert.deepEqual(calls.slice(1), [['notify', 'Response already saved', 'error']]);
         }

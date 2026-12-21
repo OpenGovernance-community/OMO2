@@ -27,6 +27,7 @@ class DecisionProcess extends DbObject
         {
             return [
                 'impossible_de_synchroniser_les_dates_dans_l_agenda' => ['text' => 'Impossible de synchroniser les dates dans l’agenda.', 'context' => 'Validation or action feedback for decisionprocess.'],
+                'date_non_retenue' => ['text' => 'Le résultat du jugement majoritaire ne permet pas de confirmer cette date.', 'context' => 'Judgment required for calendar confirmation.'],
                 'cette_date_ne_peut_pas_etre_confirmee_ou_annulee' => ['text' => 'Cette date ne peut pas être confirmée ou annulée.', 'context' => 'Validation or action feedback for decisionprocess.'],
                 'impossible_de_mettre_a_jour_les_agendas' => ['text' => 'Impossible de mettre à jour les agendas.', 'context' => 'Validation or action feedback for decisionprocess.'],
                 'impossible_de_sauvegarder_la_decision_et_son_agenda' => ['text' => 'Impossible de sauvegarder la décision et son agenda.', 'context' => 'Validation or action feedback for decisionprocess.'],
@@ -91,16 +92,7 @@ class DecisionProcess extends DbObject
                 $proposal->load((int)$proposal->getId(), true);
                 $groupId = (int)$group->getId();
                 if (!isset($groupData[$groupId])) {
-                    $responses = [];
-                    foreach ($group->getResponses(DecisionResponse::STATUS_SUBMITTED) as $response) {
-                        foreach ($participants as $participant) {
-                            if ((int)$participant->getId() === (int)$response->get('IDdecision_participant')
-                                && !in_array($participant->get('status'), [DecisionParticipant::STATUS_DECLINED, DecisionParticipant::STATUS_REVOKED], true)) {
-                                $responses[(int)$participant->getId()] = $response;
-                                break;
-                            }
-                        }
-                    }
+                    $responses = $this->getCalendarResponses($group, $participants);
                     $winner = null;
                     if ($group->get('decision_type') === DecisionProcess::TYPE_DECISION
                         && in_array($this->get('status'), [DecisionProcess::STATUS_RESULTS, DecisionProcess::STATUS_ARCHIVED], true)) {
@@ -216,11 +208,27 @@ class DecisionProcess extends DbObject
         return true;
     }
 
+    private function getCalendarResponses(DecisionGroup $group, array $participants): array
+    {
+        $responses = [];
+        foreach ($group->getResponses(DecisionResponse::STATUS_SUBMITTED) as $response) {
+            foreach ($participants as $participant) {
+                if ((int)$participant->getId() === (int)$response->get('IDdecision_participant')
+                    && !in_array($participant->get('status'), [DecisionParticipant::STATUS_DECLINED, DecisionParticipant::STATUS_REVOKED], true)) {
+                    $responses[(int)$participant->getId()] = $response;
+                    break;
+                }
+            }
+        }
+        return $responses;
+    }
+
     /** null means no unique winner: keep every date tentative. */
     public function getCalendarWinningProposalId(DecisionGroup $group, array $responses): ?int
     {
         if (!$responses) return null;
-        $proposals = array_values(array_filter($group->getProposals(true)->getArrayCopy(), static fn($proposal) => (bool)$proposal->get('start_at')));
+        $allProposals = $group->getProposals(true)->getArrayCopy();
+        $proposals = array_values(array_filter($allProposals, static fn($proposal) => (bool)$proposal->get('start_at')));
         if (!$proposals) return null;
         $method = $group->get('evaluation_method');
         $scores = [];
@@ -236,9 +244,13 @@ class DecisionProcess extends DbObject
             }
         } elseif ($method === DecisionProcess::METHOD_MAJORITY_JUDGMENT) {
             require_once dirname(__DIR__, 2) . '/omo/api/decision/modules/majority_judgment/shared.php';
-            foreach (\omoDecisionMajorityJudgmentBuildStats($proposals, $responses, $group) as $id => $stat) {
-                if ($stat['majority_score'] !== null) $scores[$id] = [$stat['majority_score']];
+            $stats = \omoDecisionMajorityJudgmentBuildStats($allProposals, $responses, $group);
+            $leaders = array_keys(array_filter($stats, static fn($stat) => $stat['is_leading']));
+            if (count($leaders) !== 1) return null;
+            foreach ($proposals as $proposal) {
+                if ((int)$proposal->getId() === $leaders[0]) return $leaders[0];
             }
+            return null;
         }
         if (!$scores) return null;
         $best = max($scores);
@@ -261,6 +273,15 @@ class DecisionProcess extends DbObject
             $group = $proposal->getDecisionGroup();
             if (!$group || !$group->areProposalDatesEnabled()) throw new \RuntimeException('proposal_dates_disabled');
             $parameters = DecisionGovernanceAction::normalizeState($group->get('parameters'));
+            if ($status === Event::STATUS_CONFIRMED && $group->get('evaluation_method') === self::METHOD_MAJORITY_JUDGMENT) {
+                require_once dirname(__DIR__, 2) . '/omo/api/decision/modules/majority_judgment/shared.php';
+                $responses = $this->getCalendarResponses($group, $this->getParticipants(true)->getArrayCopy());
+                $stats = \omoDecisionMajorityJudgmentBuildStats($group->getProposals(true)->getArrayCopy(), $responses, $group);
+                if (empty($stats[(int)$proposal->getId()]['can_confirm'])) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return ['status' => false, 'message' => self::uiMessage('date_non_retenue')];
+                }
+            }
             if ($group->get('decision_type') === DecisionProcess::TYPE_DECISION && $status === Event::STATUS_CONFIRMED) {
                 foreach ($group->getProposals(true) as $other) {
                     if ($other->get('start_at')) $parameters['calendar_statuses'][(int)$other->getId()] = Event::STATUS_CANCELLED;
@@ -953,6 +974,43 @@ class DecisionProcess extends DbObject
         ];
     }
 
+    private function getProposalBlockers(\DateTimeInterface $now, string $targetStatus): array
+    {
+        if ((int)$this->getId() <= 0 || $this->isGovernanceWorkflow()) return [];
+
+        $start = self::normalizeDateTimeValue($this->get('consultation_start_at'));
+        $end = self::normalizeDateTimeValue($this->get('consultation_end_at'));
+        $evaluation = self::normalizeDateTimeValue($this->get('evaluation_start_at'));
+        $canCollect = self::getStatusRank($targetStatus) < self::getStatusRank(self::STATUS_EVALUATION)
+            && $start && (!$end || ($end > $now && $end > $start))
+            && (!$evaluation || ($evaluation > $now && $evaluation > $start));
+
+        return DecisionGroup::getGroupsMissingProposals((int)$this->getId(), $canCollect);
+    }
+
+    public function getBlockedEvaluationGroups(): array
+    {
+        if ($this->get('status') !== self::STATUS_DRAFT || !self::normalizeDateTimeValue($this->get('evaluation_start_at'))) {
+            return [];
+        }
+        return $this->getProposalBlockers(new \DateTimeImmutable(), self::STATUS_DRAFT);
+    }
+
+    // Run once after all blocks, proposals and deletions have been saved.
+    public function enforceProposalMinimum(?string $previousStatus): bool
+    {
+        $status = self::normalizeStatus($this->get('status'));
+        if (self::getStatusRank($previousStatus ?? self::STATUS_DRAFT) >= self::getStatusRank(self::STATUS_EVALUATION)
+            || !$this->getProposalBlockers(new \DateTimeImmutable(), $status)) {
+            return false;
+        }
+        if ($status !== self::STATUS_DRAFT) {
+            $this->set('status', self::STATUS_DRAFT);
+            if (empty($this->save()['status'])) throw new \RuntimeException('decision_save_failed');
+        }
+        return true;
+    }
+
     public function resolveAutomaticStatus($referenceDateTime = null)
     {
         if ($this->isInterruptedEvaluationDraft()) return self::STATUS_DRAFT;
@@ -1006,12 +1064,17 @@ class DecisionProcess extends DbObject
             && in_array($currentStatus, [self::STATUS_DRAFT, self::STATUS_SCHEDULED, self::STATUS_CONSULTATION], true)
         ) {
             $hasUpcomingEvaluation = $evaluationStart instanceof \DateTimeInterface && $evaluationStart > $referenceDateTime;
-            return $hasUpcomingEvaluation ? self::STATUS_SCHEDULED : self::STATUS_DRAFT;
+            $derivedStatus = $hasUpcomingEvaluation ? self::STATUS_SCHEDULED : self::STATUS_DRAFT;
+        } elseif (self::getStatusRank($derivedStatus) < self::getStatusRank($currentStatus)) {
+            $derivedStatus = $currentStatus;
         }
 
-        return self::getStatusRank($derivedStatus) > self::getStatusRank($currentStatus)
-            ? $derivedStatus
-            : $currentStatus;
+        if ($derivedStatus !== self::STATUS_DRAFT
+            && self::getStatusRank($currentStatus) < self::getStatusRank(self::STATUS_EVALUATION)
+            && $this->getProposalBlockers($referenceDateTime, $derivedStatus)) {
+            return self::STATUS_DRAFT;
+        }
+        return $derivedStatus;
     }
 
     public function syncLifecycleStatus($referenceDateTime = null)
@@ -3544,7 +3607,8 @@ class DecisionProcess extends DbObject
             $referenceDateTime = new \DateTimeImmutable('now');
         }
 
-        return $consultationStart instanceof \DateTimeInterface && $consultationStart <= $referenceDateTime;
+        return $consultationStart instanceof \DateTimeInterface && $consultationStart <= $referenceDateTime
+            && ($status !== self::STATUS_DRAFT || $this->resolveAutomaticStatus($referenceDateTime) !== self::STATUS_DRAFT);
     }
 
     public function hasConsultationEnded($referenceDateTime = null)
@@ -3613,11 +3677,63 @@ class DecisionProcess extends DbObject
             $referenceDateTime = new \DateTimeImmutable('now');
         }
 
-        if ($status === self::STATUS_EVALUATION) {
-            return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime;
+        return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime
+            && ($status === self::STATUS_EVALUATION || $this->resolveAutomaticStatus($referenceDateTime) !== self::STATUS_DRAFT);
+    }
+
+    /** Count respondents once, and require a submitted ballot in every active evaluation block. */
+    private static function addListParticipationCounts(array $rows): array
+    {
+        if (!$rows) return [];
+
+        $parameters = [
+            'submitted' => DecisionResponse::STATUS_SUBMITTED,
+            'declined' => DecisionParticipant::STATUS_DECLINED,
+            'revoked' => DecisionParticipant::STATUS_REVOKED,
+            'consultation_only' => self::METHOD_CONSULTATION_ONLY,
+        ];
+        $placeholders = [];
+        $counts = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            $parameters['decision_' . $id] = $id;
+            $placeholders[$id] = ':decision_' . $id;
+            $counts[$id] = ['response_count' => 0, 'incomplete_response_count' => 0];
         }
 
-        return $evaluationStart instanceof \DateTimeInterface && $evaluationStart <= $referenceDateTime;
+        // One query for the whole list, including blocks with no submitted responses yet.
+        $participations = self::fetchAll(
+            'SELECT grp.`IDdecision_process`, participant.`id` AS `participant_id`,
+                    COUNT(DISTINCT grp.`id`) AS `required_count`,
+                    COUNT(DISTINCT response.`IDdecision_group`) AS `submitted_count`
+             FROM `decision_group` grp
+             INNER JOIN `decision_participant` participant
+                ON participant.`IDdecision_process` = grp.`IDdecision_process`
+               AND participant.`active` = 1
+               AND participant.`status` NOT IN (:declined, :revoked)
+             LEFT JOIN `decision_response` response
+                ON response.`IDdecision_group` = grp.`id`
+               AND response.`IDdecision_participant` = participant.`id`
+               AND response.`status` = :submitted
+             WHERE grp.`IDdecision_process` IN (' . implode(', ', $placeholders) . ')
+               AND grp.`active` = 1
+               AND grp.`evaluation_method` <> :consultation_only
+             GROUP BY grp.`IDdecision_process`, participant.`id`
+             HAVING COUNT(response.`id`) > 0',
+            $parameters
+        );
+        foreach ($participations as $participation) {
+            $id = (int)$participation['IDdecision_process'];
+            $counts[$id]['response_count']++;
+            if ((int)$participation['submitted_count'] < (int)$participation['required_count']) {
+                $counts[$id]['incomplete_response_count']++;
+            }
+        }
+        foreach ($rows as &$row) {
+            $row = array_merge($row, $counts[(int)$row['id']]);
+        }
+        unset($row);
+        return $rows;
     }
 
     public static function fetchListRowsForOrganization($organizationId, $userId = 0, $userEmail = '')
@@ -3661,16 +3777,8 @@ class DecisionProcess extends DbObject
                     FROM `decision_participant` participant_count
                     WHERE participant_count.`IDdecision_process` = dp.`id`
                       AND participant_count.`active` = 1
+                      AND participant_count.`status` NOT IN (:declined_status_count, :revoked_status_count)
                 ) AS `participant_count`,
-                (
-                    SELECT COUNT(*)
-                    FROM `decision_response` response_count
-                    WHERE response_count.`IDdecision_process` = dp.`id`
-                      AND (
-                            response_count.`status` = :submitted_status
-                            OR response_count.`submitted_at` IS NOT NULL
-                      )
-                ) AS `response_count`,
                 (
                     SELECT MAX(proposal_activity.`updated_at`)
                     FROM `decision_proposal` proposal_activity
@@ -3699,11 +3807,12 @@ class DecisionProcess extends DbObject
                 'organization_id' => $organizationId,
                 'user_id' => $userId,
                 'user_email' => $userEmail,
-                'submitted_status' => \dbObject\DecisionResponse::STATUS_SUBMITTED,
+                'declined_status_count' => DecisionParticipant::STATUS_DECLINED,
+                'revoked_status_count' => DecisionParticipant::STATUS_REVOKED,
             ]
         );
 
-        return is_array($rows) ? $rows : [];
+        return self::addListParticipationCounts(is_array($rows) ? $rows : []);
     }
 
     /** Invitations awaiting a submitted ballot, across every space in the organization. */
@@ -3831,15 +3940,6 @@ class DecisionProcess extends DbObject
                       AND participant_count.`status` NOT IN (:declined_status_count, :revoked_status_count)
                 ) AS `participant_count`,
                 (
-                    SELECT COUNT(*)
-                    FROM `decision_response` response_count
-                    WHERE response_count.`IDdecision_process` = dp.`id`
-                      AND (
-                            response_count.`status` = :submitted_status_count
-                            OR response_count.`submitted_at` IS NOT NULL
-                      )
-                ) AS `response_count`,
-                (
                     SELECT MAX(proposal_activity.`updated_at`)
                     FROM `decision_proposal` proposal_activity
                     WHERE proposal_activity.`IDdecision_process` = dp.`id`
@@ -3895,7 +3995,6 @@ class DecisionProcess extends DbObject
                 'revoked_status_has_email' => \dbObject\DecisionParticipant::STATUS_REVOKED,
                 'declined_status_count' => \dbObject\DecisionParticipant::STATUS_DECLINED,
                 'revoked_status_count' => \dbObject\DecisionParticipant::STATUS_REVOKED,
-                'submitted_status_count' => \dbObject\DecisionResponse::STATUS_SUBMITTED,
                 'user_id_owner' => $userId,
                 'user_id_access' => $userId,
                 'declined_status_access' => \dbObject\DecisionParticipant::STATUS_DECLINED,
@@ -3924,7 +4023,7 @@ class DecisionProcess extends DbObject
             $rows[$index]['archived_at'] = $decision->get('archived_at');
         }
 
-        return $rows;
+        return self::addListParticipationCounts($rows);
     }
 }
 

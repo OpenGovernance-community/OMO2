@@ -16,8 +16,10 @@ source = source.replace('function normalizeDisplaySettings(settings) {',
   'function normalizeDisplaySettings(settings) { window.normalizationCount += 1;');
 
 let packCount = 0;
+const hatchedNodes = [];
 const context = {
   window: {
+    omoDrawStructureHatch(_ctx, node) { hatchedNodes.push(node.ID); },
     normalizationCount: 0,
     devicePixelRatio: 1,
     location: { hash: '' },
@@ -73,7 +75,7 @@ Object.assign(state, {
   rootData: {
     ID: '1', name: 'Organization', type: '0', children: [{
       ID: '2', name: 'Circle', type: '0', children: [{
-        ID: '3', name: 'Role', type: '1', size: 1
+        ID: '3', name: 'Role', type: '1', size: 1, isCrossLink: true
       }]
     }]
   },
@@ -99,6 +101,7 @@ assert.equal(state.packedNodes, packedNodes, 'Drawing order must remain cached b
 state.currentNodeId = '2';
 state.hoveredNodeId = '3';
 map.renderFrame();
+assert.deepEqual(hatchedNodes, ['3'], 'Only the visible cross-link receives the hatch pattern.');
 assert.deepEqual(Array.from(state.renderedNodes, node => node.ID), ['1', '2', '3']);
 assert.equal(packCount, 1, 'Changing focus must not repack previously hidden nodes.');
 assert.equal(JSON.stringify(packedNodes.map(node => [node.ID, node.x, node.y, node.r])), geometry);

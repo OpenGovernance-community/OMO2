@@ -49,6 +49,12 @@ checkParentScope(HP::RANGE_PARENT_CIRCLE, [2]);
 checkParentScope(HP::RANGE_PARENT_CIRCLE_ELEMENTS, [3, 4, 10]);
 checkParentScope(HP::RANGE_PARENT_CIRCLE_DESCENDANTS, [3, 4, 5, 6, 7, 8, 10, 12, 13]);
 
+// When the same reference points to an ordinary role, it only supplies properties.
+DbObject::$holons[9]['visible'] = 1;
+checkParentScope(HP::RANGE_PARENT_CIRCLE, []);
+DbObject::$holons[9]['templatename'] = 'Role model';
+checkParentScope(HP::RANGE_PARENT_CIRCLE, [2]);
+
 // A role below a root-level group uses the organization as its structural parent.
 DbObject::$holons[3]['IDholon_parent'] = 14;
 checkParentScope(HP::RANGE_PARENT_CIRCLE, [1]);

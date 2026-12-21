@@ -134,10 +134,11 @@ if (!$decision instanceof DecisionProcess || empty($availability['allowed'])) {
     omoDecisionConsultationProposalRedirect($context, 'denied');
 }
 
-$decisionGroup = ($context['decisionGroup'] ?? null) instanceof \dbObject\DecisionGroup
-    ? $context['decisionGroup']
-    : $decision->getPrimaryGroup(false);
-$methodConfig = omoDecisionBuildMethodConfig($decisionGroup instanceof \dbObject\DecisionGroup ? $decisionGroup : $decision);
+$decisionGroup = $context['decisionGroup'] ?? null;
+if (!$decisionGroup instanceof \dbObject\DecisionGroup || (int)$decisionGroup->getId() <= 0) {
+    omoDecisionConsultationProposalRedirect($context, 'error');
+}
+$methodConfig = omoDecisionBuildMethodConfig($decisionGroup);
 $proposalContent = omoDecisionNormalizeProposalContent($methodConfig['proposal_content'] ?? null);
 $proposalTitle = $proposalContent['title'] ? trim((string)($_POST['consultation_proposal_title'] ?? '')) : '';
 $proposalDescription = $proposalContent['description'] ? trim((string)($_POST['consultation_proposal_description'] ?? '')) : '';
@@ -153,7 +154,7 @@ if ($proposalTitle === '' && $proposalDescription === '' && $proposalInfoUrl ===
 $rangeKey = static fn($start, $end) => ($start instanceof DateTimeInterface ? $start->format('Y-m-d H:i:s') : '') . '/' . ($end instanceof DateTimeInterface ? $end->format('Y-m-d H:i:s') : '');
 $existingTitles = [];
 $maxPosition = 0;
-foreach ($decision->getProposals(false) as $proposal) {
+foreach ($decisionGroup->getProposals(false) as $proposal) {
     if (!$proposal instanceof DecisionProposal) {
         continue;
     }
@@ -178,10 +179,6 @@ $participant = $context['participant'] ?? null;
 $participantId = $participant ? (int)$participant->getId() : 0;
 $authorUserId = omoDecisionGetContextAccountUserId($context);
 $createdCount = 0;
-$decisionGroup = $decision->ensurePrimaryGroup();
-if (!$decisionGroup || (int)$decisionGroup->getId() <= 0) {
-    omoDecisionConsultationProposalRedirect($context, 'error');
-}
 
 $maxPosition++;
 $proposal = new DecisionProposal();

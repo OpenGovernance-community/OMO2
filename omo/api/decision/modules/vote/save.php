@@ -236,22 +236,7 @@ if (!$consultationOnly && $decision instanceof DecisionProcess
     ]);
 }
 $canEditProposals = !$coreLocked;
-$allowsEmptyProposalList = omoDecisionCanSaveEmptyConsultationProposalList(
-    !$coreLocked ? $allowConsultationProposals : !empty($currentVoteConfig['allow_consultation_proposals']),
-    !$startDatesLocked ? $consultationStartAt : $decision->get('consultation_start_at'),
-    $consultationEndAt
-);
-
-if (!$consultationOnly && $canEditProposals && count($proposalItems) < 2 && !(count($proposalItems) === 0 && $allowsEmptyProposalList)) {
-    omoDecisionModuleJsonResponse(400, [
-        'status' => false,
-        'message' => count($proposalItems) === 0 && (!$coreLocked ? $allowConsultationProposals : !empty($currentVoteConfig['allow_consultation_proposals']))
-            ? 'La création sans proposition exige une période de consultation complète.'
-            : 'Un vote simple a besoin d’au moins deux propositions.',
-    ]);
-}
-
-if (!$coreLocked && $choiceMode === 'multiple' && $maxChoices > 0 && $maxChoices > count($proposalItems)) {
+if (!$coreLocked && $choiceMode === 'multiple' && count($proposalItems) >= 2 && $maxChoices > count($proposalItems)) {
     $maxChoices = max(count($proposalItems), 1);
 }
 
@@ -459,6 +444,7 @@ try {
         }
     }
 
+    $missingProposals = $ownsTransaction && $decision->enforceProposalMinimum($previousStatus);
     $inlineInvitationResult = omoDecisionPersistInlineInvitationDraft($decision, $context, $_POST);
     if (!is_array($inlineInvitationResult) || empty($inlineInvitationResult['status'])) {
         throw new InvalidArgumentException(
@@ -507,9 +493,7 @@ if (!empty($GLOBALS['omoDecisionDeferProposalNotifications'])) {
 
 omoDecisionModuleJsonResponse(200, [
     'status' => true,
-    'message' => $context['decision'] instanceof DecisionProcess
-        ? 'Scrutin mis à jour.'
-        : 'Scrutin créé.',
+    'message' => omoDecisionUiT($missingProposals ? 'scrutin_en_preparation_propositions' : 'scrutin_enregistre'),
     'decisionId' => $decisionId,
     'redirectUrl' => omoDecisionBuildEditorUrl($organizationId, $targetHolonId, $decisionId, $evaluationMethod, 'manage', $decisionGroupId),
     'drawerTitle' => 'Prises de décision',
